@@ -799,7 +799,7 @@ function tsPlay(k,t,v,rate){const c=SFX.ctx,b=TSB[k];if(!b)return false;const s=
 /* 各段录音的起音偏移：让“咔”正好落在按下的那一刻 */
 const tape={
   press(t){tsPlay('press',t-.06,.7)||tapeSynth.press(t);},
-  release(t){tsPlay('stop',t-.04,.7)||tapeSynth.release(t);},
+  release(t){tsPlay('stop',t-.04,.32)||tapeSynth.release(t);},
   motorOn(t){if(!TSB.press)tapeSynth.motorOn(t);},
   motorOff(t){if(!TSB.stop)tapeSynth.motorOff(t);},
   wind(t,dur){tsPlay('wind',t,.75)||tapeSynth.wind(t,dur);},
