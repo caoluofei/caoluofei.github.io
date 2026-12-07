@@ -194,6 +194,31 @@ a{color:var(--or2)}
 </section>
 
 <style>
+.quote{background:var(--bg)}
+.dlg{position:relative;max-width:900px;margin:18px auto 0;padding:clamp(26px,3vw,36px) clamp(20px,3vw,40px) clamp(22px,3vw,30px);background:var(--top);border:4px solid var(--ink);box-shadow:0 0 0 4px var(--top),6px 6px 0 4px var(--shadow)}
+.dlg .who{position:absolute;top:-20px;left:22px;background:var(--or);color:var(--btnInk);font-family:"DotGothic16",sans-serif;font-size:16px;padding:4px 14px;border:3px solid var(--top)}
+.dlg p{margin:0;font-family:"DotGothic16","Noto Sans SC",sans-serif;font-size:clamp(20px,2.6vw,28px);line-height:1.7;color:var(--ink)}
+.dlg p.last{color:var(--or2)}
+.dlg .more{position:absolute;right:18px;bottom:10px;color:var(--or);font-size:18px}
+.dlg cite{display:block;margin-top:16px;padding-right:30px;font-style:normal;font-size:13px;color:var(--dim)}
+</style>
+<section class="band quote" aria-labelledby="qTitle">
+  <div class="wrap">
+    <h2 class="sec-title" id="qTitle"><small>WORDS TO LIVE BY</small>一句话</h2>
+    <figure class="dlg" style="margin-inline:auto">
+      <span class="who">岩田聡</span>
+      <blockquote style="margin:0" id="qText">
+        <p data-q>名片上，我是社长。</p>
+        <p data-q>脑子里，我是游戏开发者。</p>
+        <p data-q class="last">但在心里，我是一名玩家。</p>
+      </blockquote>
+      <cite>— 岩田聡，任天堂前社长，GDC 2005 主题演讲</cite>
+      <span class="more blink" aria-hidden="true" id="qMore">▼</span>
+    </figure>
+  </div>
+</section>
+
+<style>
 footer{border-top:4px solid var(--or);background:var(--top);padding:22px max(5vw,16px);font-size:14px;color:var(--dim)}
 footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 </style>
@@ -521,6 +546,22 @@ function musicStop(){if(!M.on)return;M.on=false;clearInterval(M.timer);const c=S
 const musicSync=()=>{if(T.open&&G&&!G.over&&!G.pause&&SFX.on)musicStart();else musicStop();};
 sndBtn.addEventListener('click',()=>setTimeout(musicSync,0));
 document.getElementById('tetSnd').addEventListener('click',()=>sndBtn.click());
+
+/* 岩田聡的话：滚到这里时，像游戏对话框一样一个字一个字打出来 */
+{
+  const ps=[...document.querySelectorAll('[data-q]')],full=ps.map(p=>p.textContent),more=document.getElementById('qMore');
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(!reduce&&'IntersectionObserver' in window){
+    ps.forEach(p=>{p.style.minHeight='1.7em';p.textContent='';});more.style.visibility='hidden';
+    let done=false;
+    const io=new IntersectionObserver(es=>{if(done||!es.some(e=>e.isIntersecting))return;done=true;io.disconnect();
+      let li=0,ci=0;const step=()=>{if(li>=ps.length){more.style.visibility='';return;}
+        ci++;ps[li].textContent=full[li].slice(0,ci);
+        if(ci>=full[li].length){li++;ci=0;setTimeout(step,420);}else setTimeout(step,75);};
+      setTimeout(step,300);},{threshold:.5});
+    io.observe(document.getElementById('qText'));
+  }
+}
 
 /* 更新日志 */
 const LOG=[
