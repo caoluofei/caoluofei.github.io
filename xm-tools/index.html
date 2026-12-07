@@ -12,7 +12,8 @@
    PICTURE 首屏货架：程序画出的像素材质球一排摆开，光标在上面跳
    COLOUR/TYPE  插件 EVA 风：近黑底、警示橙主色、一点荧光绿；Silkscreen 英文、DotGothic16 标题、Noto Sans SC 正文
    LAYOUT 顶栏 → 货架大图 → 道具卡（下载）→ 安装 → 更新日志 → 未解锁格子 → 页脚 */
-:root{color-scheme:dark;--bg:#0c0c0c;--panel:#151515;--line:#2c2219;--ink:#e6e2dc;--dim:#a39b90;--or:#ff6a00;--or2:#ffa04d;--gr:#39ff14;--shadow:#5a1e00}
+:root{color-scheme:dark;--bg:#0c0c0c;--panel:#151515;--band:#101010;--top:#000;--card2:#111;--line:#2c2219;--ink:#e6e2dc;--dim:#a39b90;--or:#ff6a00;--or2:#ffa04d;--gr:#39ff14;--shadow:#5a1e00;--glow:#2a1404;--btnInk:#000;--warnBg:#0f1a0c}
+body,.top,.band,.btn,.feat,.skin{transition:background-color .25s,color .25s,border-color .25s}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans SC",system-ui,sans-serif;overflow-x:clip}
@@ -30,18 +31,18 @@ a{color:var(--or2)}
 <body>
 
 <style>
-.top{position:sticky;top:0;z-index:5;background:#000;border-bottom:4px solid var(--or)}
+.top{position:sticky;top:0;z-index:5;background:var(--top);border-bottom:4px solid var(--or)}
 .top .wrap{display:flex;align-items:center;gap:14px;padding:10px max(5vw,16px);flex-wrap:wrap}
 .logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--or);font-size:20px}
 .logo canvas{width:40px;height:40px}
 .nav{margin-left:auto;display:flex;gap:4px;flex-wrap:wrap}
 .nav a{font-family:"DotGothic16",sans-serif;color:var(--ink);text-decoration:none;padding:10px 12px;min-height:44px;display:flex;align-items:center}
-.nav a:hover{color:#000;background:var(--or)}
-.snd{font:inherit;font-family:"DotGothic16",sans-serif;min-height:44px;padding:8px 12px;margin-left:6px;background:#000;color:var(--gr);border:2px solid var(--gr);cursor:pointer}
-.snd[aria-pressed=false]{color:#777;border-color:#444}
+.nav a:hover{color:var(--btnInk);background:var(--or)}
+.snd{font:inherit;font-family:"DotGothic16",sans-serif;min-height:44px;padding:8px 12px;margin-left:6px;background:var(--top);color:var(--gr);border:2px solid var(--gr);cursor:pointer}
+.snd[aria-pressed=false]{color:var(--dim);border-color:var(--line)}
 #heroLogo{cursor:pointer}
 @media(max-width:600px){.top .wrap{gap:6px 10px}.snd{order:2;margin-left:auto}.nav{order:3;width:100%;margin-left:0;justify-content:space-between}.nav a{padding:8px 6px}}
-.stripe{height:12px;background:repeating-linear-gradient(-45deg,var(--or) 0 10px,#000 10px 20px)}
+.stripe{height:12px;background:repeating-linear-gradient(-45deg,var(--or) 0 10px,var(--top) 10px 20px)}
 </style>
 <header class="top">
   <div class="wrap">
@@ -54,7 +55,7 @@ a{color:var(--or2)}
 </header>
 
 <style>
-.hero{background:radial-gradient(120% 90% at 70% 0%,#2a1404 0%,#0c0c0c 60%)}
+.hero{background:radial-gradient(120% 90% at 70% 0%,var(--glow) 0%,var(--bg) 60%)}
 .hero .wrap{display:grid;gap:clamp(20px,3vw,40px)}
 .hero h1{font-size:clamp(34px,6vw,52px);color:var(--or)}
 .logo-big{position:relative;display:block;width:min(100%,760px);margin-bottom:14px}
@@ -78,20 +79,20 @@ a{color:var(--or2)}
 @media(max-width:860px){.item{grid-template-columns:minmax(0,1fr)}}
 .card{padding:clamp(18px,2.4vw,28px)}
 .card-head{display:flex;gap:16px;align-items:center}
-.card-head canvas{width:96px;height:96px;flex:none;border:3px solid #000}
+.card-head canvas{width:96px;height:96px;flex:none;border:3px solid var(--top)}
 .card h2{font-size:clamp(30px,4vw,40px);color:var(--or)}
 .ver{color:var(--gr);font-size:13px}
 .stats{margin:18px 0;display:grid;gap:6px}
 .stat{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:10px;font-size:15px}
 .stat span:first-child{color:var(--dim);font-family:"DotGothic16",sans-serif}
 .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
-.btn{font:inherit;font-family:"DotGothic16",sans-serif;font-size:18px;min-height:48px;padding:10px 20px;cursor:pointer;border:4px solid #000;box-shadow:4px 4px 0 #000;background:var(--or);color:#000}
+.btn{font:inherit;font-family:"DotGothic16",sans-serif;font-size:18px;min-height:48px;padding:10px 20px;cursor:pointer;border:4px solid var(--top);box-shadow:4px 4px 0 var(--top);background:var(--or);color:var(--btnInk)}
 .btn:active{transform:translate(4px,4px);box-shadow:none}
-.btn.ghost{background:#000;color:var(--or2);border-color:var(--or)}
+.btn.ghost{background:var(--top);color:var(--or2);border-color:var(--or)}
 .note{font-size:14px;color:var(--dim);margin:10px 0 0}
 .note.ok{color:var(--gr)}.note.err{color:#ff7a7a}
 .feats{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
-.feat{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;padding:14px;background:#111;border:2px solid var(--line)}
+.feat{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;padding:14px;background:var(--card2);border:2px solid var(--line)}
 .feat canvas{width:48px;height:48px}
 .feat h3{font-size:19px;color:var(--or2)}
 .feat p{margin:4px 0 0;font-size:15px;color:var(--ink)}
@@ -99,7 +100,9 @@ a{color:var(--or2)}
 .skins h3{font-size:20px;color:var(--or2);margin-bottom:8px}
 .skinrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 @media(max-width:520px){.skinrow{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.skin{padding:8px;border:2px solid var(--line);font-size:13px;text-align:center}
+.skin{font:inherit;font-size:13px;color:var(--ink);background:transparent;padding:8px;border:3px solid var(--line);text-align:center;cursor:pointer;min-height:44px}
+.skin:hover{border-color:var(--or2)}
+.skin[aria-pressed=true]{border-color:var(--or);background:var(--top);box-shadow:4px 4px 0 var(--shadow)}
 .skin canvas{width:100%;height:auto;margin-bottom:6px}
 </style>
 <section class="band" id="xm-studio">
@@ -124,7 +127,7 @@ a{color:var(--or2)}
       </div>
       <p class="note" id="dlNote">如果浏览器直接打开了代码而没有下载：右键按钮 › 链接另存为，存成 xm_studio.py。</p>
       <div class="skins">
-        <h3>四种界面风格</h3>
+        <h3>四种界面风格 <span style="font-size:14px;color:var(--dim)">点一下，网站也跟着换</span></h3>
         <div class="skinrow" id="skins"></div>
       </div>
     </div>
@@ -135,14 +138,14 @@ a{color:var(--or2)}
 <style>
 .steps{list-style:none;padding:0;margin:20px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;counter-reset:s}
 .steps li{counter-increment:s;padding:18px;background:var(--panel);border:2px solid var(--line);position:relative}
-.steps li::before{content:counter(s);font-family:"Silkscreen",monospace;font-size:28px;color:#000;background:var(--or);width:44px;height:44px;display:grid;place-items:center;margin-bottom:10px;box-shadow:4px 4px 0 var(--shadow)}
+.steps li::before{content:counter(s);font-family:"Silkscreen",monospace;font-size:28px;color:var(--btnInk);background:var(--or);width:44px;height:44px;display:grid;place-items:center;margin-bottom:10px;box-shadow:4px 4px 0 var(--shadow)}
 .steps b{color:var(--or2);font-weight:700}
-.steps code,.warn code{background:#000;color:var(--gr);padding:1px 6px;font-size:14px}
+.steps code,.warn code{background:var(--top);color:var(--gr);padding:1px 6px;font-size:14px}
 .sec-title{font-size:clamp(30px,4vw,40px);color:var(--or)}
 .sec-title small{display:block;font-family:"Silkscreen",monospace;font-size:13px;color:var(--gr);margin-bottom:6px}
-.warn{margin-top:16px;padding:14px 16px;border-left:6px solid var(--gr);background:#0f1a0c;font-size:15px}
+.warn{margin-top:16px;padding:14px 16px;border-left:6px solid var(--gr);background:var(--warnBg);font-size:15px}
 </style>
-<section class="band" id="install" style="background:#101010">
+<section class="band" id="install" style="background:var(--band)">
   <div class="wrap">
     <h2 class="sec-title"><small>HOW TO EQUIP</small>安装</h2>
     <ol class="steps">
@@ -175,10 +178,10 @@ a{color:var(--or2)}
 
 <style>
 .locked{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:20px}
-.slot{aspect-ratio:4/3;display:grid;place-items:center;text-align:center;border:3px dashed #3a3a3a;color:#6d6d6d;font-family:"DotGothic16",sans-serif;padding:12px}
-.slot .en{font-size:28px;color:#4a4a4a;display:block}
+.slot{aspect-ratio:4/3;display:grid;place-items:center;text-align:center;border:3px dashed var(--line);color:var(--dim);font-family:"DotGothic16",sans-serif;padding:12px}
+.slot .en{font-size:28px;color:var(--line);display:block}
 </style>
-<section class="band" style="background:#101010">
+<section class="band" style="background:var(--band)">
   <div class="wrap">
     <h2 class="sec-title"><small>COMING SOON</small>还没解锁的道具</h2>
     <div class="locked">
@@ -190,7 +193,7 @@ a{color:var(--or2)}
 </section>
 
 <style>
-footer{border-top:4px solid var(--or);background:#000;padding:22px max(5vw,16px);font-size:14px;color:var(--dim)}
+footer{border-top:4px solid var(--or);background:var(--top);padding:22px max(5vw,16px);font-size:14px;color:var(--dim)}
 footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 </style>
 <div class="stripe" aria-hidden="true"></div>
@@ -244,17 +247,18 @@ function blit(ctx,g,ox,oy){
   tmp.getContext('2d').putImageData(img,0,0);ctx.drawImage(tmp,ox,oy);
 }
 const FONT={X:["10001","10001","01010","00100","01010","10001","10001"],M:["10001","11011","10101","10101","10001","10001","10001"],S:["01111","10000","10000","01110","00001","00001","11110"],T:["11111","00100","00100","00100","00100","00100","00100"],U:["10001","10001","10001","10001","10001","10001","01110"],D:["11110","10001","10001","10001","10001","10001","11110"],I:["11111","00100","00100","00100","00100","00100","11111"],O:["01110","10001","10001","10001","10001","10001","01110"],L:["10000","10000","10000","10000","10000","10000","11111"],_:["00000","00000","00000","00000","00000","00000","11111"]};
+function ramp(stops,n){const c=stops.map(h=>hx(h));return Array.from({length:n},(_,i)=>{const t=i/(n-1)*(c.length-1),k=Math.min(c.length-2,Math.floor(t)),f=t-k;return 'rgb('+[0,1,2].map(j=>Math.round(c[k][j]+(c[k+1][j]-c[k][j])*f)).join(',')+')';});}
 /* 首屏大标题：2 像素粗笔画、渐变字面、黑描边、往右下挤出 2 格厚度、只压在字上的扫描线 */
-function heroLogo(cv,txt){
-  const ctx=cv.getContext('2d'),S=4,on=new Set(),G=2;
+function heroLogo(cv,txt,P){
+  const ctx=cv.getContext('2d'),S=4,on=new Set(),G=2;ctx.clearRect(0,0,cv.width,cv.height);
   let x0=2;for(const ch of txt){FONT[ch].forEach((row,y)=>[...row].forEach((b,x)=>{if(b!=='1')return;for(let i=0;i<G;i++)for(let j=0;j<G;j++)on.add((x0+x*G+i)+','+(2+y*G+j));}));x0+=6*G;}
   const pts=[...on].map(p=>p.split(',').map(Number)),has=(x,y)=>on.has(x+','+y);
   const put=(x,y,c)=>{ctx.fillStyle=c;ctx.fillRect(x*S,y*S,S,S);};
   const ext=new Map();
   for(const [x,y] of pts)for(let d=1;d<=2;d++){const k=(x+d)+','+(y+d);if(!has(x+d,y+d)&&!(ext.get(k)<d))ext.set(k,d);}
   for(const [x,y] of pts)for(const [dx,dy] of [[-1,0],[0,-1],[1,0],[0,1],[-1,-1],[1,-1],[-1,1]]){const k=(x+dx)+','+(y+dy);if(!has(x+dx,y+dy)&&!ext.has(k))put(x+dx,y+dy,'#000');}
-  for(const [k,d] of ext){const [x,y]=k.split(',').map(Number);put(x,y,d===1?'#8a3000':'#3a1200');}
-  const face=['#fff1b8','#ffe08a','#ffd36b','#ffc25a','#ffb347','#ff9f33','#ff8a1f','#ff7a10','#ff6a00','#f26000','#e85400','#d64c00','#c24400','#a83a00'];
+  for(const [k,d] of ext){const [x,y]=k.split(',').map(Number);put(x,y,d===1?P.e1:P.e2);}
+  const face=ramp(P.face,14);
   for(const [x,y] of pts){put(x,y,face[y-2]);if((y-2)%2===1){ctx.fillStyle='rgba(0,0,0,.18)';ctx.fillRect(x*S,y*S+S-1,S,1);}}
 }
 
@@ -266,9 +270,7 @@ function badge(cv,st){
   ptext(ctx,7,9,"XM",st.text,3,st.shadow);ptext(ctx,6,35,"STUDIO",st.sub,1);
 }
 const EVA={bg:'#000000',s1:'#ff6a00',s2:'#000000',text:'#ff6a00',shadow:'#5a1e00',sub:'#39ff14'};
-badge(document.getElementById('logo'),EVA);
-heroLogo(document.getElementById('heroLogo'),'XM_TOOLS');
-badge(document.getElementById('badge'),EVA);
+
 
 
 /* 8bit 音效：Web Audio 实时合成方波/三角波，不用音频文件 */
@@ -294,10 +296,11 @@ const play={
 let lastBlip=0;
 const sfx=n=>{if(!SFX.on)return;if(n==='blip'){const now=performance.now();if(now-lastBlip<70)return;lastBlip=now;}try{play[n]();}catch(e){}};
 sndBtn.addEventListener('click',()=>{SFX.on=!SFX.on;try{localStorage.setItem('xm_sfx',SFX.on?'on':'off');}catch(e){}showSnd();if(SFX.on)play.select();else{const o=SFX.on;SFX.on=true;play.off();SFX.on=o;}});
-document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&e.target.closest('.btn,.nav a,.logo,.log summary,#snd,#heroLogo'))sfx('blip');});
+document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&e.target.closest('.btn,.nav a,.logo,.log summary,#snd,#heroLogo,.skin'))sfx('blip');});
 document.addEventListener('click',e=>{
   if(e.target.closest('#dl'))sfx('coin');
   else if(e.target.closest('#heroLogo'))sfx('power');
+  else if(e.target.closest('.skin'))sfx('power');
   else if(e.target.closest('.nav a,.logo,.log summary'))sfx('select');
 });
 
@@ -306,7 +309,7 @@ const HEAD={light:["......####......","....##++++##....","...#++++++++#...","...
 camera:[".....####.......","....######......",".##############.",".#+++####++++##.",".#++#++++#+++##.",".#++#++++#+++##.",".#+++####++++##.",".##############."],
 lens:[".......#........","...##+++++##....","..#+++###++#....","#####+#+#+#####.","..#+++###++#....","...##+++++##....",".......#........","...........###.."],
 output:[".##############.",".#+++++++++#++#.",".#++++++++###+#.",".#+++#++++++++#.",".#++###+++++++#.",".#+#####++#+++#.",".##########+#+#.",".##############."]};
-function headIcon(cv,k){const ctx=cv.getContext('2d');HEAD[k].forEach((row,y)=>[...row].forEach((ch,x)=>{if(ch==='.')return;ctx.fillStyle=ch==='#'?'#ff6a00':'#2a1406';ctx.fillRect(x,y+4,1,1);}));}
+function headIcon(cv,k,main,acc){const ctx=cv.getContext('2d');ctx.clearRect(0,0,16,16);HEAD[k].forEach((row,y)=>[...row].forEach((ch,x)=>{if(ch==='.')return;ctx.fillStyle=ch==='#'?main:acc;ctx.fillRect(x,y+4,1,1);}));}
 const FEATS=[
   ['ball:CLAY','一键打光','导入 OBJ / STL / PLY / FBX，自动打三点光加轮廓光、摆好相机，按 F12 就能出图。'],
   ['ball:BRONZE','十种材质','黏土和 9 种程序化材质一键切换，凹处、边缘、纹路、凹凸、透光都能调。'],
@@ -318,12 +321,38 @@ const FEATS=[
   ['head:output','出图设置','画面比例、长边像素、采样、噪点阈值、高质量降噪，参数改了马上同步到场景。'],
 ];
 document.getElementById('feats').innerHTML=FEATS.map(([ic,t,d],i)=>`<div class="feat"><canvas width="16" height="16" data-ic="${ic}" aria-hidden="true"></canvas><div><h3>${t}</h3><p>${d}</p></div></div>`).join('');
-document.querySelectorAll('[data-ic]').forEach(cv=>{const [kind,k]=cv.dataset.ic.split(':');if(kind==='ball')blit(cv.getContext('2d'),sphere(k,hx('#000000')),0,0);else headIcon(cv,k);});
+document.querySelectorAll('[data-ic]').forEach(cv=>{const [kind,k]=cv.dataset.ic.split(':');if(kind==='ball')blit(cv.getContext('2d'),sphere(k,hx('#000000')),0,0);});
 
-/* 界面风格 */
-const SKINS=[['Blender 原版',null],['EVA 警告',EVA],['软糖',{bg:'#3d2f5c',s1:'#8ff0d0',s2:'#3d2f5c',text:'#ffd6ea',shadow:'#ff5fa2',sub:'#8ff0d0'}],['Game Boy',{bg:'#3a4733',s1:'#6f8650',s2:'#3a4733',text:'#a9bd8c',shadow:'#161c16',sub:'#a9bd8c'}]];
-document.getElementById('skins').innerHTML=SKINS.map(([n],i)=>`<div class="skin"><canvas width="48" height="48" data-skin="${i}" aria-hidden="true"></canvas>${n}</div>`).join('');
-document.querySelectorAll('[data-skin]').forEach(cv=>{const st=SKINS[+cv.dataset.skin][1];if(st){badge(cv,st);return;}const c=cv.getContext('2d');c.fillStyle='#3d3d3d';c.fillRect(0,0,48,48);c.fillStyle='#545454';c.fillRect(6,8,36,10);c.fillRect(6,22,36,10);c.fillStyle='#4772b3';c.fillRect(6,36,22,6);});
+/* 界面风格：点一下，整个网站换成那套配色，像素标题、徽章、图标一起重画 */
+const BLEN={bg:'#232323',s1:'#4772b3',s2:'#232323',text:'#71a8ff',shadow:'#1c3358',sub:'#ffa028'};
+const CANDY={bg:'#3d2f5c',s1:'#8ff0d0',s2:'#3d2f5c',text:'#ffd6ea',shadow:'#ff5fa2',sub:'#8ff0d0'};
+const GBS={bg:'#3a4733',s1:'#6f8650',s2:'#3a4733',text:'#a9bd8c',shadow:'#161c16',sub:'#a9bd8c'};
+const SKINS={
+  BLENDER:{name:'Blender 原版',badge:BLEN,face:['#e4eeff','#71a8ff','#2b4c80'],e1:'#1c3358',e2:'#0d1626',
+    v:{bg:'#1d1d1d',panel:'#2b2b2b',band:'#262626',top:'#181818',card2:'#2b2b2b',line:'#3d3d3d',ink:'#dddddd',dim:'#9a9a9a',or:'#4772b3',or2:'#71a8ff',gr:'#ffa028',shadow:'#0e0e0e',glow:'#22324d',btnInk:'#ffffff',warnBg:'#2a2418'}},
+  EVA:{name:'EVA 警告',badge:EVA,face:['#fff1b8','#ffb347','#ff6a00','#a83a00'],e1:'#8a3000',e2:'#3a1200',
+    v:{bg:'#0c0c0c',panel:'#151515',band:'#101010',top:'#000000',card2:'#111111',line:'#2c2219',ink:'#e6e2dc',dim:'#a39b90',or:'#ff6a00',or2:'#ffa04d',gr:'#39ff14',shadow:'#5a1e00',glow:'#2a1404',btnInk:'#000000',warnBg:'#0f1a0c'}},
+  CANDY:{name:'软糖',badge:CANDY,face:['#fff3fa','#ffb3d6','#ff8fc0','#c0487e'],e1:'#7a2f5a',e2:'#3a1a30',
+    v:{bg:'#241d30',panel:'#2d2440',band:'#2a2238',top:'#1a1424',card2:'#2a2238',line:'#463a62',ink:'#f0e8ff',dim:'#b9acd6',or:'#ff8fc0',or2:'#ffb3d6',gr:'#8ff0d0',shadow:'#5a2448',glow:'#4a2a5e',btnInk:'#2a1f3a',warnBg:'#1f3a35'}},
+  GB:{name:'Game Boy',badge:GBS,face:['#e4eccf','#a9bd8c','#6f8650','#3f5230'],e1:'#2a352a',e2:'#141a14',
+    v:{bg:'#1b221b',panel:'#202a20',band:'#1d251d',top:'#141a14',card2:'#1e271e',line:'#344234',ink:'#bccab0',dim:'#8d9c80',or:'#a9bd8c',or2:'#c4d4ab',gr:'#8fa86a',shadow:'#0c110c',glow:'#2a352a',btnInk:'#141a14',warnBg:'#253025'}},
+};
+const SKIN_KEYS=['BLENDER','EVA','CANDY','GB'];
+document.getElementById('skins').innerHTML=SKIN_KEYS.map(k=>`<button class="skin" type="button" data-skin="${k}" aria-pressed="false"><canvas width="48" height="48" aria-hidden="true"></canvas>${SKINS[k].name}</button>`).join('');
+document.querySelectorAll('.skin canvas').forEach(cv=>{const k=cv.parentNode.dataset.skin;badge(cv,SKINS[k].badge);});
+function applySkin(k){
+  const S=SKINS[k]||SKINS.EVA,root=document.documentElement;
+  for(const [n,v] of Object.entries(S.v))root.style.setProperty('--'+n,v);
+  badge(document.getElementById('logo'),S.badge);
+  badge(document.getElementById('badge'),S.badge);
+  heroLogo(document.getElementById('heroLogo'),'XM_TOOLS',S);
+  document.querySelectorAll('[data-ic^="head:"]').forEach(cv=>headIcon(cv,cv.dataset.ic.split(':')[1],S.v.or,S.v.shadow));
+  document.querySelectorAll('.skin').forEach(b=>b.setAttribute('aria-pressed',b.dataset.skin===k));
+  try{localStorage.setItem('xm_skin',k);}catch(e){}
+}
+let startSkin='EVA';try{const v=localStorage.getItem('xm_skin');if(SKINS[v])startSkin=v;}catch(e){}
+applySkin(startSkin);
+document.getElementById('skins').addEventListener('click',e=>{const b=e.target.closest('.skin');if(b)applySkin(b.dataset.skin);});
 
 /* 更新日志 */
 const LOG=[
