@@ -342,6 +342,60 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
   </div>
 </div>
 
+<style>
+.radio{position:fixed;right:16px;bottom:16px;z-index:15;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.r-fab{position:relative;width:60px;height:60px;padding:0;background:var(--or);border:3px solid var(--top);box-shadow:4px 4px 0 var(--shadow);cursor:pointer;display:grid;place-items:center}
+.r-fab canvas{width:40px;height:24px}
+.r-eq{position:absolute;right:-6px;top:-10px;display:none;gap:2px;align-items:flex-end;height:16px;padding:2px 3px;background:var(--top);border:2px solid var(--or)}
+.radio.on .r-eq{display:flex}
+.r-eq i{width:3px;background:var(--gr);animation:eq .5s steps(3) infinite alternate}
+.r-eq i:nth-child(2){animation-delay:.15s}.r-eq i:nth-child(3){animation-delay:.3s}
+@keyframes eq{from{height:3px}to{height:11px}}
+.r-panel{width:min(320px,calc(100vw - 32px));max-height:calc(100vh - 110px);overflow:auto;background:var(--panel);border:4px solid var(--or);box-shadow:6px 6px 0 var(--shadow);padding:12px;display:grid;gap:10px}
+.r-panel[hidden]{display:none}
+.r-head{display:flex;align-items:center;gap:8px}
+.r-head b{font-family:"Silkscreen",monospace;font-weight:400;color:var(--or);font-size:18px}
+.r-head .live{font-family:"Silkscreen",monospace;font-size:11px;color:var(--gr);border:2px solid var(--gr);padding:0 5px}
+.radio:not(.on) .r-head .live{color:var(--dim);border-color:var(--line)}
+.r-min{margin-left:auto;width:40px;height:40px;font:inherit;font-size:18px;background:var(--top);color:var(--or2);border:3px solid var(--or);cursor:pointer}
+.r-cas{width:100%;height:auto;image-rendering:pixelated;display:block}
+.r-lcd{background:var(--top);border:2px solid var(--line);padding:8px 10px;overflow:hidden}
+.r-lcd .tt{font-family:"DotGothic16",sans-serif;font-size:17px;color:var(--gr);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r-lcd .row{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--dim);margin-top:2px}
+.r-lcd .row .en{color:var(--gr);white-space:nowrap}
+.r-prog{height:8px;background:var(--top);border:2px solid var(--line)}
+.r-prog i{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,var(--or) 0 6px,transparent 6px 8px)}
+.r-ctl{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:6px}
+.r-ctl button{font:inherit;font-size:18px;min-height:46px;background:var(--top);color:var(--or2);border:3px solid var(--or);cursor:pointer}
+.r-ctl #rPlay{background:var(--or);color:var(--btnInk)}
+.r-ctl button:active{transform:translate(2px,2px)}
+.r-vol{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--dim)}
+.r-vol span{margin-right:4px}
+.r-vol button{width:22px;height:22px;padding:0;background:var(--top);border:2px solid var(--line);cursor:pointer}
+.r-vol button.lit{background:var(--gr);border-color:var(--gr)}
+.r-list{list-style:none;margin:0;padding:0;max-height:180px;overflow:auto;border-top:2px solid var(--line)}
+.r-list button{font:inherit;width:100%;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:38px;padding:4px 6px;background:none;border:0;color:var(--ink);text-align:left;cursor:pointer;font-size:14px}
+.r-list button:hover{background:var(--top)}
+.r-list .n{color:var(--dim);font-size:11px}.r-list .d{color:var(--dim);font-size:11px}
+.r-list button[aria-current=true]{color:var(--or2)}.r-list button[aria-current=true] .n::before{content:"▶";color:var(--or)}
+.r-list button[aria-current=true] .n{font-size:0}.r-list button[aria-current=true] .n::before{font-size:12px}
+.r-note{font-size:11px;color:var(--dim);margin:0}
+@media(max-width:600px){.radio{right:10px;bottom:10px}}
+</style>
+<div class="radio" id="radio">
+  <div class="r-panel" id="radioPanel" hidden role="region" aria-label="XM RADIO 电台">
+    <div class="r-head"><b>XM RADIO</b><span class="live">ON AIR</span><button class="r-min" id="rMin" type="button" aria-label="收起电台">▾</button></div>
+    <canvas class="r-cas" id="rCas" width="120" height="64" aria-hidden="true"></canvas>
+    <div class="r-lcd"><div class="tt" id="rTitle"></div><div class="row"><span id="rBy"></span><span class="en" id="rTime">0:00 / 0:00</span></div></div>
+    <div class="r-prog" aria-hidden="true"><i id="rBar"></i></div>
+    <div class="r-ctl"><button type="button" id="rPrev" aria-label="上一首">⏮</button><button type="button" id="rPlay" aria-label="播放">▶</button><button type="button" id="rNext" aria-label="下一首">⏭</button></div>
+    <div class="r-vol" id="rVolWrap"><span>音量</span><span id="rVol" style="display:flex;gap:4px"></span></div>
+    <ol class="r-list" id="rList"></ol>
+    <p class="r-note">全部是公版名曲的 8bit 编配和原创曲，浏览器实时合成。</p>
+  </div>
+  <button class="r-fab" id="radioFab" type="button" aria-expanded="false" aria-controls="radioPanel" aria-label="XM RADIO 电台"><canvas id="rIcon" width="20" height="12" aria-hidden="true"></canvas><span class="r-eq" aria-hidden="true"><i></i><i></i><i></i></span></button>
+</div>
+
 <script>
 {
 const hx = c => [parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16),255];
@@ -445,12 +499,12 @@ const play={
 let lastBlip=0;
 const sfx=n=>{if(!SFX.on)return;if(n==='blip'){const now=performance.now();if(now-lastBlip<70)return;lastBlip=now;}try{play[n]();}catch(e){}};
 sndBtn.addEventListener('click',()=>{SFX.on=!SFX.on;try{localStorage.setItem('xm_sfx',SFX.on?'on':'off');}catch(e){}showSnd();if(SFX.on)play.select();else{const o=SFX.on;SFX.on=true;play.off();SFX.on=o;}});
-document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&e.target.closest('.btn,.nav a,.logo,.log summary,#snd,#playBtn,.skin,.tet-x,.inv-btn,a.inv-item'))sfx('blip');});
+document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&e.target.closest('.btn,.nav a,.logo,.log summary,#snd,#playBtn,.skin,.tet-x,.inv-btn,a.inv-item,.r-fab,.r-min,.r-ctl button,.r-list button,.r-vol button'))sfx('blip');});
 document.addEventListener('click',e=>{
   if(e.target.closest('.dlb'))sfx('coin');
   else if(e.target.closest('.skin'))sfx('power');
   else if(e.target.closest('.inv-item.inv-lock'))sfx('off');
-  else if(e.target.closest('.inv-btn,a.inv-item'))sfx('select');
+  else if(e.target.closest('.inv-btn,a.inv-item,.r-fab,.r-min,.r-vol button'))sfx('select');
   else if(e.target.closest('.nav a,.logo,.log summary'))sfx('select');
 });
 
@@ -645,6 +699,115 @@ document.getElementById('tetSnd').addEventListener('click',()=>sndBtn.click());
     io.observe(document.getElementById('qText'));
   }
 }
+
+/* XM RADIO：8bit 电台。全部是公版曲子或原创，Web Audio 实时合成，不加载任何音频文件 */
+const RN=n=>{if(n==='r')return 0;const m=n.match(/^([A-G])(#?)(\d)$/),st={C:0,D:2,E:4,F:5,G:7,A:9,B:11}[m[1]]+(m[2]?1:0);return 440*Math.pow(2,((+m[3]+1)*12+st-69)/12);};
+const seq=(str,u)=>str.trim().split(/\s+/).map(t=>{const [n,d]=t.split(':');return [n,(d?+d:1)*u];});
+const drums=(pat,bars,u)=>Array.from({length:bars},()=>[...pat].map(c=>[c==='.'?'r':c,u])).flat();
+const rep=(a,n)=>Array.from({length:n},()=>a).flat();
+const SONGS=[
+  {title:'货郎 Korobeiniki',by:'俄罗斯民歌',bpm:150,tracks:[
+    {w:'p25',v:.05,n:[...SONG_A,...SONG_A,...SONG_B]},
+    {w:'tri',v:.08,n:BASS},
+    {w:'drum',v:.05,n:drums('k.h.s.h.',24,.5)}]},
+  {title:'山魔王的大厅',by:'格里格 1875',bpm:138,tracks:[
+    {w:'p25',v:.05,n:[...rep(seq('B3 C#4 D4 E4 F#4 D4 F#4:2 F4 C#4 F4:2 E4 C4 E4:2 B3 C#4 D4 E4 F#4 D4 F#4 B4 A4 F#4 D4 F#4 A4:4',.5),2),
+                       ...rep(seq('B4 C#5 D5 E5 F#5 D5 F#5:2 F5 C#5 F5:2 E5 C5 E5:2 B4 C#5 D5 E5 F#5 D5 F#5 B5 A5 F#5 D5 F#5 A5:4',.5),2)]},
+    {w:'tri',v:.09,n:rep(seq('B2 F#2 B2 F#2 C#3 F#2 C#3 F#2 B2 F#2 B2 F#2 F#2 C#3 F#2 C#3',1),4)},
+    {w:'drum',v:.05,n:drums('k.h.k.h.',16,.5)}]},
+  {title:'致爱丽丝',by:'贝多芬 1810',bpm:66,tracks:[
+    {w:'p50',v:.045,n:[...seq('E5 D#5',.25),...rep(seq('E5 D#5 E5 B4 D5 C5 A4:2 r C4 E4 A4 B4:2 r E4 G#4 B4 C5:2 r E4 E5 D#5 E5 D#5 E5 B4 D5 C5 A4:2 r C4 E4 A4 B4:2 r E4 C5 B4 A4:3 r:3',.25),2)]},
+    {w:'tri',v:.08,n:[...seq('r:2',.25),...rep(seq('r:6 A2 E3 A3 r:3 E2 E3 G#3 r:3 A2 E3 A3 r:3 r:6 A2 E3 A3 r:3 E2 E3 G#3 r:3 A2 E3 A3 r:3',.25),2)]}]},
+  {title:'欢乐颂',by:'贝多芬 1824',bpm:120,tracks:[
+    {w:'p25',v:.05,n:rep(seq('E5 E5 F5 G5 G5 F5 E5 D5 C5 C5 D5 E5 E5:1.5 D5:.5 D5:2 E5 E5 F5 G5 G5 F5 E5 D5 C5 C5 D5 E5 D5:1.5 C5:.5 C5:2 D5 D5 E5 C5 D5 E5:.5 F5:.5 E5 C5 D5 E5:.5 F5:.5 E5 D5 C5 D5 G4:2 E5 E5 F5 G5 G5 F5 E5 D5 C5 C5 D5 E5 D5:1.5 C5:.5 C5:2',1),2)},
+    {w:'tri',v:.08,n:rep(seq('C3 G3 C3 G3 G2 D3 G2 D3 C3 G3 C3 G3 G2 D3 G2 D3 C3 G3 C3 G3 G2 D3 G2 D3 C3 G3 C3 G3 G2 D3 C3 C3 G2 D3 C3 G3 G2 D3 C3 G3 G2 D3 C3 E3 G2 B2 G2 D3 C3 G3 C3 G3 G2 D3 G2 D3 C3 G3 C3 G3 G2 D3 C3 C3',1),2)},
+    {w:'drum',v:.04,n:drums('k.h.s.h.',32,.5)}]},
+  {title:'卡农',by:'帕赫贝尔 · 8bit 编配',bpm:100,tracks:[
+    {w:'p25',v:.04,n:rep(['D5 F#5 A5 F#5','A4 C#5 E5 C#5','B4 D5 F#5 D5','F#4 A4 C#5 A4','G4 B4 D5 B4','D4 F#4 A4 F#4','G4 B4 D5 B4','A4 C#5 E5 C#5'].map(c=>seq(c+' '+c,.25)).flat(),4)},
+    {w:'p50',v:.035,n:[...seq('r:16',1),...rep(seq('F#5:2 E5:2 D5:2 C#5:2 B4:2 A4:2 B4:2 C#5:2',1),3)]},
+    {w:'tri',v:.09,n:rep(seq('D3:2 A2:2 B2:2 F#2:2 G2:2 D2:2 G2:2 A2:2',1),4)}]},
+  {title:'道具店',by:'XM 原创',bpm:132,tracks:[
+    {w:'p25',v:.05,n:rep(seq('G4:.5 C5:.5 E5:.5 G5:.5 F5 E5 D5:.5 C5:.5 D5:3 A4:.5 C5:.5 F5:.5 A5:.5 G5 F5 E5:.5 D5:.5 E5:3 E5:.5 G5:.5 C6:.5 B5:.5 A5 G5 F5:.5 E5:.5 F5 A5:2 G5:.5 F5:.5 E5:.5 D5:.5 C5 D5 C5:2 r:2',1),3)},
+    {w:'p50',v:.03,n:rep(seq('E4:2 G4:2 F4:2 F4:2 F4:2 A4:2 G4:2 G4:2 G4:2 E4:2 F4:2 F4:2 G4:2 F4:2 E4:2 r:2',1),3)},
+    {w:'tri',v:.09,n:rep(seq('C3 G3 C3 G3 F2 C3 F2 C3 F2 C3 F2 C3 G2 D3 G2 D3 C3 G3 C3 G3 F2 C3 F2 C3 G2 D3 G2 D3 C3 G3 C3 r',1),3)},
+    {w:'drum',v:.045,n:drums('k.hsk.hs',24,.5)}]},
+];
+const R={i:0,on:false,gain:null,timer:0,start:0,dur:0,next:0,vol:3,tracks:[],noise:null,wasOnBeforeTet:false};
+try{const sv=localStorage.getItem('xm_radio_vol');if(sv!==null&&+sv>=1&&+sv<=5)R.vol=+sv;}catch(e){}
+function noiseBuf(c){if(R.noise)return R.noise;const b=c.createBuffer(1,c.sampleRate*.3,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return R.noise=b;}
+function rnote(c,kind,f,t,dur,v){
+  if(kind==='drum'){
+    if(f==='r')return;const g=c.createGain();g.connect(R.gain);
+    if(f==='k'){const o=c.createOscillator();o.type='triangle';o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(40,t+.12);g.gain.setValueAtTime(v*2.4,t);g.gain.exponentialRampToValueAtTime(.0001,t+.14);o.connect(g);o.start(t);o.stop(t+.16);}
+    else{const s=c.createBufferSource();s.buffer=noiseBuf(c);const hp=c.createBiquadFilter();hp.type='highpass';hp.frequency.value=f==='h'?7000:1800;const len=f==='h'?.04:.1;
+      g.gain.setValueAtTime(f==='h'?v*.8:v*1.4,t);g.gain.exponentialRampToValueAtTime(.0001,t+len);s.connect(hp).connect(g);s.start(t);s.stop(t+len+.02);}
+    return;}
+  const fr=RN(f);if(!fr)return;const o=c.createOscillator(),g=c.createGain();
+  if(kind==='tri')o.type='triangle';else{const N=24,re=new Float32Array(N+1),im=new Float32Array(N+1),d=kind==='p25'?.25:.5;for(let n=1;n<=N;n++)re[n]=2/(n*Math.PI)*Math.sin(n*Math.PI*d);o.setPeriodicWave(c.createPeriodicWave(re,im));}
+  o.frequency.setValueAtTime(fr,t);const len=Math.max(.03,dur*.9);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.006);g.gain.setValueAtTime(v*.75,t+len*.55);g.gain.linearRampToValueAtTime(0,t+len);
+  o.connect(g).connect(R.gain);o.start(t);o.stop(t+len+.02);}
+const songBeats=s=>s.tracks[0].n.reduce((a,[,d])=>a+d,0);
+function rTick(){const c=SFX.ctx;if(!c||!R.on)return;const ahead=c.currentTime+.2,S=SONGS[R.i],bs=60/S.bpm;
+  for(const tr of R.tracks){while(tr.k<tr.n.length&&tr.t<ahead){const [f,d]=tr.n[tr.k];if(tr.t<R.start+R.dur-.01)rnote(c,tr.w,f,tr.t,d*bs,tr.v);tr.t+=d*bs;tr.k++;}}
+  if(c.currentTime>=R.start+R.dur+.15)rPlay((R.i+1)%SONGS.length);
+  rUI();}
+function rPlay(i){const c=ac();if(!c)return;rStopSound();R.i=i;R.on=true;
+  R.gain=c.createGain();R.gain.gain.value=[0,.25,.45,.7,1,1.35][R.vol];R.gain.connect(c.destination);
+  const S=SONGS[i];R.start=c.currentTime+.1;R.dur=songBeats(S)*60/S.bpm;
+  R.tracks=S.tracks.map(t=>({w:t.w,v:t.v,n:t.n,k:0,t:R.start}));
+  R.timer=setInterval(rTick,25);rTick();rUI(true);}
+function rStopSound(){clearInterval(R.timer);if(R.gain&&SFX.ctx){const g=R.gain;g.gain.setTargetAtTime(0,SFX.ctx.currentTime,.02);setTimeout(()=>g.disconnect(),150);}R.gain=null;}
+function rStop(){R.on=false;rStopSound();rUI(true);}
+
+/* 界面 */
+const RD={box:document.getElementById('radio'),fab:document.getElementById('radioFab'),panel:document.getElementById('radioPanel'),
+  cas:document.getElementById('rCas'),title:document.getElementById('rTitle'),by:document.getElementById('rBy'),time:document.getElementById('rTime'),
+  bar:document.getElementById('rBar'),play:document.getElementById('rPlay'),list:document.getElementById('rList'),vol:document.getElementById('rVol'),icon:document.getElementById('rIcon')};
+RD.list.innerHTML=SONGS.map((s,i)=>`<li><button type="button" data-i="${i}"><span class="n en">${String(i+1).padStart(2,'0')}</span><span class="t">${s.title}</span><span class="d en">${fmt(songBeats(s)*60/s.bpm)}</span></button></li>`).join('');
+RD.vol.innerHTML=Array.from({length:5},(_,i)=>`<button type="button" data-v="${i+1}" aria-label="音量 ${i+1}"></button>`).join('');
+function fmt(sec){sec=Math.max(0,Math.round(sec));return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}
+let reelA=0;
+function drawCas(){
+  const cv=RD.cas,c=cv.getContext('2d'),cs=getComputedStyle(document.documentElement),V=n=>cs.getPropertyValue('--'+n).trim();
+  c.clearRect(0,0,120,64);
+  c.fillStyle=V('or');c.fillRect(4,4,112,56);c.fillStyle=V('shadow');c.fillRect(4,56,112,4);
+  c.fillStyle=V('top');c.fillRect(14,10,92,28);c.fillStyle=V('or2');c.fillRect(16,12,88,6);
+  c.fillStyle=V('top');c.fillRect(40,44,40,12);c.fillStyle=V('line');c.fillRect(44,48,4,4);c.fillRect(72,48,4,4);
+  for(const cx of [36,84]){c.fillStyle=V('panel');for(let y=-9;y<=9;y++)for(let x=-9;x<=9;x++)if(x*x+y*y<=81)c.fillRect(cx+x,25+y,1,1);
+    c.fillStyle=V('ink');for(let y=-3;y<=3;y++)for(let x=-3;x<=3;x++)if(x*x+y*y<=9)c.fillRect(cx+x,25+y,1,1);
+    c.fillStyle=V('top');for(let k=0;k<3;k++){const a=reelA+k*Math.PI*2/3;for(let r=4;r<9;r++)c.fillRect(Math.round(cx+Math.cos(a)*r),Math.round(25+Math.sin(a)*r),2,2);}}
+  c.fillStyle=V('top');c.fillRect(56,22,8,6);
+}
+function rUI(full){
+  const S=SONGS[R.i],c=SFX.ctx,el=R.on&&c?Math.min(R.dur,c.currentTime-R.start):0,tot=songBeats(S)*60/S.bpm;
+  if(full){RD.title.textContent=S.title;RD.by.textContent=S.by;RD.play.textContent=R.on?'❚❚':'▶';RD.play.setAttribute('aria-label',R.on?'暂停':'播放');
+    RD.box.classList.toggle('on',R.on);RD.list.querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',+b.dataset.i===R.i&&R.on?'true':'false'));
+    RD.vol.querySelectorAll('button').forEach(b=>b.classList.toggle('lit',+b.dataset.v<=R.vol));}
+  RD.time.textContent=fmt(el)+' / '+fmt(tot);RD.bar.style.width=(tot?el/tot*100:0)+'%';
+}
+const rReduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+(function anim(){if(R.on&&!rReduce)reelA+=.12;if(!RD.panel.hidden)drawCas();requestAnimationFrame(anim);})();
+rUI(true);
+RD.fab.addEventListener('click',()=>{const open=RD.panel.hidden;RD.panel.hidden=!open;RD.fab.setAttribute('aria-expanded',open);RD.box.classList.toggle('open',open);if(open)drawCas();});
+document.getElementById('rMin').addEventListener('click',()=>{RD.panel.hidden=true;RD.fab.setAttribute('aria-expanded','false');RD.box.classList.remove('open');RD.fab.focus();});
+RD.play.addEventListener('click',()=>{if(R.on)rStop();else rPlay(R.i);});
+document.getElementById('rPrev').addEventListener('click',()=>rPlay((R.i+SONGS.length-1)%SONGS.length));
+document.getElementById('rNext').addEventListener('click',()=>rPlay((R.i+1)%SONGS.length));
+RD.list.addEventListener('click',e=>{const b=e.target.closest('button');if(b)rPlay(+b.dataset.i);});
+RD.vol.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;R.vol=+b.dataset.v;try{localStorage.setItem('xm_radio_vol',R.vol);}catch(x){}
+  if(R.gain&&SFX.ctx)R.gain.gain.setTargetAtTime([0,.25,.45,.7,1,1.35][R.vol],SFX.ctx.currentTime,.03);rUI(true);});
+/* 打开俄罗斯方块时电台暂停，关掉再接着放 */
+$t('playBtn').addEventListener('click',()=>{R.wasOnBeforeTet=R.on;if(R.on)rStop();});
+$t('tetClose').addEventListener('click',()=>{if(R.wasOnBeforeTet){R.wasOnBeforeTet=false;rPlay(R.i);}});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&R.wasOnBeforeTet&&!T.open){R.wasOnBeforeTet=false;rPlay(R.i);}});
+
+/* 小按钮上的像素磁带 */
+function drawIcon(){const c=RD.icon.getContext('2d'),cs=getComputedStyle(document.documentElement),V=n=>cs.getPropertyValue('--'+n).trim();
+  c.clearRect(0,0,20,12);c.fillStyle=V('top');c.fillRect(0,0,20,12);c.fillStyle=V('btnInk')===V('top')?V('or2'):V('or2');c.fillRect(1,1,18,10);
+  c.fillStyle=V('top');c.fillRect(3,3,14,5);c.fillStyle=V('or');c.fillRect(5,4,3,3);c.fillRect(12,4,3,3);c.fillStyle=V('top');c.fillRect(7,9,6,2);}
+drawIcon();
+document.getElementById('skins').addEventListener('click',()=>setTimeout(()=>{drawIcon();if(!RD.panel.hidden)drawCas();},0));
 
 /* 更新日志 */
 const LOG=[
