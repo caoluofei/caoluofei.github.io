@@ -499,12 +499,12 @@ const play={
 let lastBlip=0;
 const sfx=n=>{if(!SFX.on)return;if(n==='blip'){const now=performance.now();if(now-lastBlip<70)return;lastBlip=now;}try{play[n]();}catch(e){}};
 sndBtn.addEventListener('click',()=>{SFX.on=!SFX.on;try{localStorage.setItem('xm_sfx',SFX.on?'on':'off');}catch(e){}showSnd();if(SFX.on)play.select();else{const o=SFX.on;SFX.on=true;play.off();SFX.on=o;}});
-document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&e.target.closest('.btn,.nav a,.logo,.log summary,#snd,#playBtn,.skin,.tet-x,.inv-btn,a.inv-item,.r-fab,.r-min,.r-ctl button,.r-list button,.r-vol button'))sfx('blip');});
+document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&e.target.closest('.btn,.nav a,.logo,.log summary,#snd,#playBtn,.skin,.tet-x,.inv-btn,a.inv-item'))sfx('blip');});
 document.addEventListener('click',e=>{
   if(e.target.closest('.dlb'))sfx('coin');
   else if(e.target.closest('.skin'))sfx('power');
   else if(e.target.closest('.inv-item.inv-lock'))sfx('off');
-  else if(e.target.closest('.inv-btn,a.inv-item,.r-fab,.r-min,.r-vol button'))sfx('select');
+  else if(e.target.closest('.inv-btn,a.inv-item'))sfx('select');
   else if(e.target.closest('.nav a,.logo,.log summary'))sfx('select');
 });
 
@@ -752,13 +752,53 @@ function rTick(){const c=SFX.ctx;if(!c||!R.on)return;const ahead=c.currentTime+.
   for(const tr of R.tracks){while(tr.k<tr.n.length&&tr.t<ahead){const [f,d]=tr.n[tr.k];if(tr.t<R.start+R.dur-.01)rnote(c,tr.w,f,tr.t,d*bs,tr.v);tr.t+=d*bs;tr.k++;}}
   if(c.currentTime>=R.start+R.dur+.15)rPlay((R.i+1)%SONGS.length);
   rUI();}
-function rPlay(i){const c=ac();if(!c)return;rStopSound();R.i=i;R.on=true;
+function rPlay(i,delay){const c=ac();if(!c)return;rStopSound();R.i=i;R.on=true;
   R.gain=c.createGain();R.gain.gain.value=[0,.25,.45,.7,1,1.35][R.vol];R.gain.connect(c.destination);
-  const S=SONGS[i];R.start=c.currentTime+.1;R.dur=songBeats(S)*60/S.bpm;
+  const S=SONGS[i];R.start=c.currentTime+(delay||.1);R.dur=songBeats(S)*60/S.bpm;
   R.tracks=S.tracks.map(t=>({w:t.w,v:t.v,n:t.n,k:0,t:R.start}));
   R.timer=setInterval(rTick,25);rTick();rUI(true);}
 function rStopSound(){clearInterval(R.timer);if(R.gain&&SFX.ctx){const g=R.gain;g.gain.setTargetAtTime(0,SFX.ctx.currentTime,.02);setTimeout(()=>g.disconnect(),150);}R.gain=null;}
 function rStop(){R.on=false;rStopSound();rUI(true);}
+
+/* 磁带机按键音效：全部实时合成。按下 = 撞底的咔 + 卡扣锁住的哒 + 弹簧余音；弹起 = 啪 + 回弹；
+   马达启动/停止 = 低频锯齿波升降速；快进倒带 = 越转越快的呼啸 */
+const TS={busy:false};
+function tsNoise(c,t,dur,f,q,v){const s=c.createBufferSource();s.buffer=noiseBuf(c);s.loop=true;const bp=c.createBiquadFilter();bp.type='bandpass';bp.frequency.value=f;bp.Q.value=q;
+  const g=c.createGain();g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);s.connect(bp).connect(g).connect(c.destination);s.start(t,Math.random()*.2);s.stop(t+dur+.02);}
+function tsThump(c,t,f0,f1,dur,v){const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+dur);
+  g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g).connect(c.destination);o.start(t);o.stop(t+dur+.02);}
+function tsMotor(c,t,f0,f1,dur,v){const o=c.createOscillator(),lp=c.createBiquadFilter(),g=c.createGain();o.type='sawtooth';lp.type='lowpass';lp.frequency.value=380;
+  o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+dur);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+dur*.35);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(lp).connect(g).connect(c.destination);o.start(t);o.stop(t+dur+.02);tsNoise(c,t,dur,700,.7,v*.5);}
+const tape={
+  press(t){const c=SFX.ctx;tsNoise(c,t,.012,3600,1.4,.55);tsThump(c,t,130,55,.07,.45);tsNoise(c,t+.045,.008,2300,2,.32);tsNoise(c,t+.045,.16,1750,28,.22);},
+  release(t){const c=SFX.ctx;tsNoise(c,t,.01,2900,1.2,.5);tsThump(c,t,95,50,.05,.3);tsNoise(c,t+.008,.24,1350,32,.2);tsNoise(c,t+.02,.18,2600,30,.1);},
+  motorOn(t){tsMotor(SFX.ctx,t+.02,18,58,.4,.09);},
+  motorOff(t){tsMotor(SFX.ctx,t,58,14,.45,.08);},
+  wind(t,dur){const c=SFX.ctx,o=c.createOscillator(),lp=c.createBiquadFilter(),g=c.createGain();o.type='sawtooth';lp.type='lowpass';lp.frequency.setValueAtTime(300,t);lp.frequency.exponentialRampToValueAtTime(2400,t+dur);
+    o.frequency.setValueAtTime(90,t);o.frequency.exponentialRampToValueAtTime(820,t+dur);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.05,t+.08);g.gain.setValueAtTime(.05,t+dur-.05);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    o.connect(lp).connect(g).connect(c.destination);o.start(t);o.stop(t+dur+.02);
+    const sq=c.createOscillator(),sg=c.createGain();sq.type='sine';sq.frequency.setValueAtTime(1900,t);sq.frequency.exponentialRampToValueAtTime(3600,t+dur);sg.gain.setValueAtTime(.0001,t);sg.gain.exponentialRampToValueAtTime(.012,t+dur*.6);sg.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    sq.connect(sg).connect(c.destination);sq.start(t);sq.stop(t+dur+.02);tsNoise(c,t,dur,4200,.6,.05);},
+  tick(t){const c=SFX.ctx;tsNoise(c,t,.005,5200,2,.28);tsNoise(c,t+.004,.05,3100,20,.06);},
+  lid(t,open){const c=SFX.ctx;tsNoise(c,t,.009,open?2400:3200,1.5,.35);tsThump(c,t,open?80:110,45,.06,.25);tsNoise(c,t+.03,.12,1100,25,.08);},
+};
+const tsOK=()=>SFX.on&&ac();
+/* 按键接线：先出机械声，音乐跟在后面 */
+function tsPlayPause(){
+  if(!tsOK()){if(R.on)rStop();else rPlay(R.i);return;}
+  const t=SFX.ctx.currentTime+.01;
+  if(R.on){tape.release(t);tape.motorOff(t+.02);rStop();}
+  else{tape.press(t);tape.motorOn(t+.05);rPlay(R.i,.42);}
+}
+function tsSkip(i,dir){
+  if(!tsOK()){rPlay(i);return;}
+  if(TS.busy)return;TS.busy=true;
+  const t=SFX.ctx.currentTime+.01,dur=.5;rStop();
+  tape.press(t);tape.wind(t+.05,dur);tape.release(t+.06+dur);
+  RD.title.textContent=dir>0?'▶▶ 快进中…':'◀◀ 倒带中…';
+  setTimeout(()=>{TS.busy=false;rPlay(i,.12);},(dur+.12)*1000);
+}
 
 /* 界面 */
 const RD={box:document.getElementById('radio'),fab:document.getElementById('radioFab'),panel:document.getElementById('radioPanel'),
@@ -821,13 +861,13 @@ function rUI(full){
 const rReduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 (function anim(){if(R.on&&!rReduce)reelA+=.12;if(!RD.panel.hidden)drawCas();requestAnimationFrame(anim);})();
 rUI(true);
-RD.fab.addEventListener('click',()=>{const open=RD.panel.hidden;RD.panel.hidden=!open;RD.fab.setAttribute('aria-expanded',open);RD.box.classList.toggle('open',open);if(open)drawCas();});
-document.getElementById('rMin').addEventListener('click',()=>{RD.panel.hidden=true;RD.fab.setAttribute('aria-expanded','false');RD.box.classList.remove('open');RD.fab.focus();});
-RD.play.addEventListener('click',()=>{if(R.on)rStop();else rPlay(R.i);});
-document.getElementById('rPrev').addEventListener('click',()=>rPlay((R.i+SONGS.length-1)%SONGS.length));
-document.getElementById('rNext').addEventListener('click',()=>rPlay((R.i+1)%SONGS.length));
-RD.list.addEventListener('click',e=>{const b=e.target.closest('button');if(b)rPlay(+b.dataset.i);});
-RD.vol.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;R.vol=+b.dataset.v;try{localStorage.setItem('xm_radio_vol',R.vol);}catch(x){}
+RD.fab.addEventListener('click',()=>{const open=RD.panel.hidden;if(tsOK())tape.lid(SFX.ctx.currentTime+.01,open);RD.panel.hidden=!open;RD.fab.setAttribute('aria-expanded',open);RD.box.classList.toggle('open',open);if(open)drawCas();});
+document.getElementById('rMin').addEventListener('click',()=>{if(tsOK())tape.lid(SFX.ctx.currentTime+.01,false);RD.panel.hidden=true;RD.fab.setAttribute('aria-expanded','false');RD.box.classList.remove('open');RD.fab.focus();});
+RD.play.addEventListener('click',tsPlayPause);
+document.getElementById('rPrev').addEventListener('click',()=>tsSkip((R.i+SONGS.length-1)%SONGS.length,-1));
+document.getElementById('rNext').addEventListener('click',()=>tsSkip((R.i+1)%SONGS.length,1));
+RD.list.addEventListener('click',e=>{const b=e.target.closest('button');if(b){const j=+b.dataset.i;tsSkip(j,j>=R.i?1:-1);}});
+RD.vol.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(tsOK())tape.tick(SFX.ctx.currentTime+.01);R.vol=+b.dataset.v;try{localStorage.setItem('xm_radio_vol',R.vol);}catch(x){}
   if(R.gain&&SFX.ctx)R.gain.gain.setTargetAtTime([0,.25,.45,.7,1,1.35][R.vol],SFX.ctx.currentTime,.03);rUI(true);});
 /* 打开俄罗斯方块时电台暂停，关掉再接着放 */
 $t('playBtn').addEventListener('click',()=>{R.wasOnBeforeTet=R.on;if(R.on)rStop();});
