@@ -13,7 +13,7 @@
 bl_info = {
     "name": "XM_Pixel",
     "author": "XM",
-    "version": (0, 4, 0),
+    "version": (0, 4, 1),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Pixel",
     "description": "把模型渲染成像素画：小分辨率、限定调色板、抖动、描边，可以一次出 4 / 8 个方向的精灵表",
@@ -637,10 +637,8 @@ class XMPX_Props(bpy.types.PropertyGroup):
     custom_colors: CollectionProperty(type=XMPX_Color)
     poses: CollectionProperty(type=XMPX_Pose)
     pose_index: IntProperty()
-    anim_fps: IntProperty(name="节拍", min=1, max=60, default=12,
-                          description="一秒几拍。停留 2 拍、节拍 12，就是这个 pose 停 1/6 秒")
-    anim_gif: BoolProperty(name="同时出 GIF", default=True, description="每个方向存一个会动的 GIF，用放大预览的倍数")
-    anim_step: IntProperty(name="间隔", min=1, max=100, default=4, description="「每隔几帧」用：每隔多少帧取一个 pose")
+    anim_fps: IntProperty(name="速度", min=1, max=30, default=6,
+                          description="一秒换几张图。数字越大动得越快")
     cam_src: EnumProperty(name="相机", default='PIXEL', items=[
         ('PIXEL', "像素相机", "正交相机，没有透视，像素游戏常用；转方向时大小不变"),
         ('SCENE', "当前相机", "直接用场景现在的相机，比如 XM_Studio 摆好的机位（带透视和焦距）")],
@@ -965,13 +963,10 @@ def key_frames(context):
     return sorted(f for f in frames if sc.frame_start <= f <= sc.frame_end)
 
 
-def set_poses(p, frames, hold=None):
-    old = {ps.frame: ps.hold for ps in p.poses}
+def set_poses(p, frames):
     p.poses.clear()
     for f in sorted(set(frames)):
-        ps = p.poses.add()
-        ps.frame = f
-        ps.hold = hold or old.get(f, 2)
+        p.poses.add().frame = f
 
 
 class XMPX_OT_pose_add(bpy.types.Operator):
@@ -1004,19 +999,6 @@ class XMPX_OT_pose_keys(bpy.types.Operator):
             return {'CANCELLED'}
         set_poses(context.scene.xm_pixel, frames)
         self.report({'INFO'}, "找到 %d 个关键帧" % len(frames))
-        return {'FINISHED'}
-
-
-class XMPX_OT_pose_step(bpy.types.Operator):
-    """从开始帧到结束帧，每隔几帧取一个 pose"""
-    bl_idname = "xmpx.pose_step"
-    bl_label = "每隔几帧"
-    bl_options = {'REGISTER', 'UNDO'}
-
-    def execute(self, context):
-        sc = context.scene
-        p = sc.xm_pixel
-        set_poses(p, list(range(sc.frame_start, sc.frame_end + 1, p.anim_step)), hold=p.anim_step if p.anim_step <= 4 else 2)
         return {'FINISHED'}
 
 
@@ -1065,38 +1047,34 @@ class XMPX_UL_poses(bpy.types.UIList):
         row = layout.row(align=True)
         row.operator("xmpx.pose_jump", text="", icon='PLAY' if context.scene.frame_current == item.frame else 'KEYFRAME',
                      emboss=False).frame = item.frame
-        row.label(text="%02d · 第 %d 帧" % (index + 1, item.frame))
-        row.prop(item, "hold", text="停留")
+        row.label(text="第 %d 帧" % item.frame)
         row.operator("xmpx.pose_remove", text="", icon='X', emboss=False).index = index
 
 
 class XMPX_OT_anim(bpy.types.Operator):
-    """把列表里的 pose 逐个渲成像素图：精灵表一行一个方向、一列一个 pose，同时出 GIF"""
+    """把列表里的姿势逐张渲成像素图：出一个会动的 GIF，外加一张把所有图排在一起的精灵表"""
     bl_idname = "xmpx.anim"
     bl_label = "生成动画"
 
     def execute(self, context):
         import numpy as np
         p = context.scene.xm_pixel
-        poses = [(ps.frame, ps.hold) for ps in p.poses]
+        poses = [ps.frame for ps in p.poses]
         if len(poses) < 2:
             self.report({'ERROR'}, "至少要 2 个 pose")
             return {'CANCELLED'}
-        grid = render_grid(self, context, [f for f, _ in poses])
+        grid = render_grid(self, context, poses)
         if grid is None:
             return {'CANCELLED'}
         sheet = np.concatenate([np.concatenate(row, axis=1) for row in grid], axis=0)
         h, w = grid[0][0].shape[:2]
         tag = "%dx%d_%dpose" % (w, h, len(poses)) + ("_%ddir" % len(grid) if len(grid) > 1 else "")
         native = save_outputs(context, sheet, tag)
-        msg = "精灵表存好了：%s" % native
-        if p.anim_gif:
-            delays = [hold * 100.0 / p.anim_fps for _, hold in poses]
-            for k, row in enumerate(grid):
-                gif = native[:-4] + ("_dir%d" % (k + 1) if len(grid) > 1 else "") + ".gif"
-                write_gif(gif, row, delays, max(1, p.preview_scale))
-            msg += "，GIF %d 个" % len(grid)
-        self.report({'INFO'}, msg)
+        delays = [100.0 / p.anim_fps] * len(poses)
+        for k, row in enumerate(grid):
+            gif = native[:-4] + ("_dir%d" % (k + 1) if len(grid) > 1 else "") + ".gif"
+            write_gif(gif, row, delays, max(1, p.preview_scale))
+        self.report({'INFO'}, "GIF 和精灵表存好了：%s" % out_folder(p))
         return {'FINISHED'}
 
 
@@ -1111,29 +1089,23 @@ class XMPX_PT_anim(bpy.types.Panel):
     def draw(self, context):
         p = context.scene.xm_pixel
         lay = self.layout
-        lay.label(text="挑几个最重要的姿势，一张一张渲，像定格动画", icon='INFO')
+        lay.label(text="在时间轴上挑几个姿势，渲成会动的像素图", icon='INFO')
         row = lay.row(align=True)
         row.operator("xmpx.pose_add", icon='ADD')
         row.operator("xmpx.pose_keys", icon='KEYFRAME_HLT')
-        row = lay.row(align=True)
-        row.operator("xmpx.pose_step", icon='SEQ_STRIP_DUPLICATE')
-        row.prop(p, "anim_step", text="间隔")
         lay.template_list("XMPX_UL_poses", "", p, "poses", p, "pose_index", rows=4)
-        row = lay.row(align=True)
         n = len(p.poses)
-        total = sum(ps.hold for ps in p.poses)
-        row.label(text="%d 个 pose · 共 %.2f 秒" % (n, total / max(1, p.anim_fps)))
+        row = lay.row()
+        row.label(text="%d 张 · 播一遍 %.1f 秒" % (n, n / max(1, p.anim_fps)))
         row.operator("xmpx.pose_clear", text="", icon='TRASH')
         col = lay.column()
         col.use_property_split = True
         col.use_property_decorate = False
-        col.prop(p, "anim_fps", text="节拍（拍/秒）")
-        col.prop(p, "anim_gif")
+        col.prop(p, "anim_fps", text="每秒几张")
         r = lay.row()
         r.scale_y = 1.6
         r.enabled = n >= 2
         r.operator("xmpx.anim", icon='RENDER_ANIMATION')
-        lay.label(text="方向、尺寸、颜色都用上面的设置", icon='BLANK1')
 
 
 # ---------------------------------------------------------------- 面板
@@ -1246,7 +1218,7 @@ class XMPX_PT_main(bpy.types.Panel):
 
 classes = (XMPX_Pose, XMPX_Color, XMPX_Props, XMPX_OT_camera, XMPX_OT_size, XMPX_OT_color_add, XMPX_OT_color_remove,
            XMPX_OT_custom_from, XMPX_OT_render, XMPX_OT_open, XMPX_OT_pose_add, XMPX_OT_pose_keys,
-           XMPX_OT_pose_step, XMPX_OT_pose_remove, XMPX_OT_pose_clear, XMPX_OT_pose_jump, XMPX_UL_poses,
+           XMPX_OT_pose_remove, XMPX_OT_pose_clear, XMPX_OT_pose_jump, XMPX_UL_poses,
            XMPX_OT_anim, XMPX_PT_main, XMPX_PT_anim)
 
 
