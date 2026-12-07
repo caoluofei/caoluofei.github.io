@@ -348,6 +348,27 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .shelf::after{content:"";position:absolute;left:0;right:0;top:18px;height:8px;
   background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 3px),color-mix(in srgb,var(--or) 30%,var(--panel)) calc(25% - 3px) calc(25% + 3px),transparent calc(25% + 3px) 50%)}
 footer{border-top:0}
+/* 下载按钮：一道光沿着外框绕圈 + 定时扫过的高光 + 四角闪烁的小星（全息 UI 的感觉） */
+@property --ang{syntax:'<angle>';inherits:false;initial-value:0deg}
+.dlb{position:relative;isolation:isolate}
+.dlb::before{content:"";position:absolute;inset:-7px;padding:2px;pointer-events:none;z-index:-1;
+  background:conic-gradient(from var(--ang),transparent 0 62%,color-mix(in srgb,var(--or2) 30%,transparent) 74%,var(--or2) 86%,#fff 89%,var(--or2) 91%,transparent 94%),
+    linear-gradient(color-mix(in srgb,var(--or2) 22%,transparent),color-mix(in srgb,var(--or2) 22%,transparent));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+  filter:drop-shadow(0 0 3px var(--or2)) drop-shadow(0 0 8px color-mix(in srgb,var(--or2) 60%,transparent));animation:dlRing 2.8s linear infinite}
+.dlb:hover::before{animation-duration:1.2s}
+@keyframes dlRing{to{--ang:360deg}}
+.dlb::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(105deg,transparent 42%,rgba(255,255,255,.55) 49%,rgba(255,255,255,.85) 50%,rgba(255,255,255,.55) 51%,transparent 58%) no-repeat;background-size:260% 100%;
+  animation:dlGlint 3.6s ease-in-out infinite;mix-blend-mode:overlay}
+@keyframes dlGlint{0%{background-position:130% 0}35%,100%{background-position:-30% 0}}
+.dlb .spk{position:absolute;width:10px;height:10px;pointer-events:none;background:#fff;
+  clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);
+  filter:drop-shadow(0 0 3px var(--or2));transform:scale(0);animation:spk 2.4s ease-in-out infinite}
+.dlb .spk:nth-of-type(1){left:-12px;top:-12px}
+.dlb .spk:nth-of-type(2){right:-12px;bottom:-12px;animation-delay:.8s;width:8px;height:8px}
+.dlb .spk:nth-of-type(3){right:18%;top:-13px;animation-delay:1.6s;width:7px;height:7px}
+@keyframes spk{0%,60%,100%{transform:scale(0) rotate(0)}70%{transform:scale(1) rotate(45deg)}80%{transform:scale(.35) rotate(90deg)}}
 </style>
 <div class="shelf" aria-hidden="true"></div>
 <footer><div class="wrap"><span class="en">XM_TOOLS · MADE BY XM</span><span>插件免费使用，出了问题欢迎反馈。</span></div></footer>
@@ -1025,6 +1046,7 @@ function rUI(full){
     RD.vol.querySelectorAll('button').forEach(b=>b.classList.toggle('lit',+b.dataset.v<=R.vol));}
   RD.time.textContent=fmt(el)+' / '+fmt(tot);RD.bar.style.width=(tot?el/tot*100:0)+'%';
 }
+document.querySelectorAll('.dlb').forEach(b=>b.insertAdjacentHTML('beforeend','<i class="spk"></i><i class="spk"></i><i class="spk"></i>'));
 const rReduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 (function anim(){
   if(TS.w){const u=(performance.now()-TS.w.t0)/TS.w.dur;TS.spd=u>=1?0:TS.w.dir*.95*Math.min(1,u/.15)*(u>.88?(1-u)/.12:1);if(!rReduce)reelA+=TS.spd;
