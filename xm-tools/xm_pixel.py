@@ -13,7 +13,7 @@
 bl_info = {
     "name": "XM_Pixel",
     "author": "XM",
-    "version": (0, 3, 0),
+    "version": (0, 4, 0),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Pixel",
     "description": "把模型渲染成像素画：小分辨率、限定调色板、抖动、描边，可以一次出 4 / 8 个方向的精灵表",
@@ -227,25 +227,31 @@ def ramp_of(p):
     return ramp_for(p.palette, max(2, p.auto_colors))
 
 
-def levels(l, mask, contrast):
-    """自动色阶：模型的亮度拉满 0..1，中间调放到一半，再按对比度拉开"""
+def levels(l, mask, contrast, lock=None):
+    """自动色阶：模型的亮度拉满 0..1，中间调放到一半，再按对比度拉开。
+    lock 是个字典：第一帧算出来的色阶存进去，后面的帧照用，动画就不会一闪一闪"""
     import numpy as np
-    if mask.any():
-        lo, hi = np.percentile(l[mask], [2, 98])
-        l = np.clip((l - lo) / max(hi - lo, 1e-4), 0, 1)
+    if lock is not None and "lo" in lock:
+        lo, hi, gam = lock["lo"], lock["hi"], lock["gam"]
+    elif mask.any():
+        lo, hi = (float(v) for v in np.percentile(l[mask], [2, 98]))
         # 工作室光下大部分表面都偏亮；用伽马把中间调拉回到一半，各级颜色才用得均匀
-        med = float(np.median(l[mask]))
-        if 0.02 < med < 0.98:
-            l = l ** (math.log(0.5) / math.log(med))
+        med = float(np.median(np.clip((l[mask] - lo) / max(hi - lo, 1e-4), 0, 1)))
+        gam = math.log(0.5) / math.log(med) if 0.02 < med < 0.98 else 1.0
+        if lock is not None:
+            lock.update(lo=lo, hi=hi, gam=gam)
+    else:
+        return l
+    l = np.clip((l - lo) / max(hi - lo, 1e-4), 0, 1) ** gam
     return np.clip((l - 0.5) * contrast + 0.5, 0, 1)
 
 
-def ramp_map(img, mask, ramp, dither, contrast):
+def ramp_map(img, mask, ramp, dither, contrast, lock=None):
     """按亮度映射到明暗阶梯：先把模型的亮度拉满（自动色阶），再分成 n 级；
     dither>0 时用拜耳矩阵决定交界处的像素往上还是往下取，形成棋盘格过渡"""
     import numpy as np
     h, w = img.shape[:2]
-    l = levels(img[..., :3] @ np.array(LUM), mask, contrast)
+    l = levels(img[..., :3] @ np.array(LUM), mask, contrast, lock)
     n = len(ramp)
     b = (np.array(BAYER4) + 0.5) / 16.0
     tile = np.tile(b, (h // 4 + 1, w // 4 + 1))[:h, :w]
@@ -253,22 +259,26 @@ def ramp_map(img, mask, ramp, dither, contrast):
     return ramp[np.clip(idx, 0, n - 1)]
 
 
-def pixelize(a, p):
+def pixelize(a, p, lock=None):
     """渲染图 → 像素图（h, w, 4），值 0..1"""
     import numpy as np
     small = downsample(a, p.supersample)
     mask = small[..., 3] > p.alpha_cut
     if p.engine == 'FAST' and p.color_src == 'SINGLE':
         pal = ramp_of(p)
-        rgb = ramp_map(small, mask, pal, p.dither, p.contrast)
+        rgb = ramp_map(small, mask, pal, p.dither, p.contrast, lock)
     else:
         # 有颜色的时候：保留色相，只按亮度做色阶，再找调色板里最近的颜色
         l0 = small[..., :3] @ np.array(LUM)
-        l1 = levels(l0, mask, p.contrast)
+        l1 = levels(l0, mask, p.contrast, lock)
         small = small.copy()
         small[..., :3] = np.clip(small[..., :3] * (l1 / np.maximum(l0, 1e-4))[..., None], 0, 1)
-        if p.palette == 'AUTO':
+        if p.palette == 'AUTO' and lock is not None and "pal" in lock:
+            pal = lock["pal"]
+        elif p.palette == 'AUTO':
             pal = kmeans(small[..., :3][mask], max(2, p.auto_colors))
+            if lock is not None:
+                lock["pal"] = pal
         else:
             pal = np.array(custom_rgb() if p.palette == 'CUSTOM' else [hex_rgb(c) for c in PALETTES[p.palette][1]])
         rgb = quantize(small, pal, p.dither)
@@ -280,6 +290,96 @@ def pixelize(a, p):
     out[..., 3] = mask.astype(float)
     out[~mask, :3] = 0
     return out
+
+
+# ---------------------------------------------------------------- GIF（纯 Python，不依赖别的库）
+
+def _lzw(data, mcs):
+    """GIF 用的 LZW 压缩。data 是颜色序号的 bytes"""
+    clear, eoi = 1 << mcs, (1 << mcs) + 1
+    table = {}
+    nxt, size = eoi + 1, mcs + 1
+    out = bytearray()
+    buf = nb = 0
+
+    def emit(code):
+        nonlocal buf, nb
+        buf |= code << nb
+        nb += size
+        while nb >= 8:
+            out.append(buf & 0xFF)
+            buf >>= 8
+            nb -= 8
+
+    emit(clear)
+    w = data[0]
+    for b in data[1:]:
+        key = (w << 8) | b
+        c = table.get(key)
+        if c is not None:
+            w = c
+            continue
+        emit(w)
+        if nxt < 4096:
+            table[key] = nxt
+            nxt += 1
+            if nxt > (1 << size) and size < 12:
+                size += 1
+        else:
+            emit(clear)
+            table.clear()
+            nxt, size = eoi + 1, mcs + 1
+        w = b
+    emit(w)
+    emit(eoi)
+    if nb:
+        out.append(buf & 0xFF)
+    return bytes(out)
+
+
+def write_gif(path, frames, delays_cs, scale=1):
+    """frames：同样大小的 (h, w, 4) 像素图；delays_cs：每帧停多久（1/100 秒）。透明背景，无限循环"""
+    import struct
+    import numpy as np
+    big = [np.repeat(np.repeat(f, scale, 0), scale, 1) for f in frames]
+    h, w = big[0].shape[:2]
+    # 调色板：0 号留给透明，其余是用到的颜色（像素画颜色很少，一般几十个以内）
+    cols = {}
+    idx_frames = []
+    for f in big:
+        rgb = np.round(f[..., :3] * 255).astype(np.uint32)
+        key = (rgb[..., 0] << 16) | (rgb[..., 1] << 8) | rgb[..., 2]
+        key[f[..., 3] < 0.5] = 0xFFFFFFFF
+        uniq, inv = np.unique(key, return_inverse=True)
+        lut = np.zeros(len(uniq), dtype=np.uint8)
+        for i, k in enumerate(uniq.tolist()):
+            if k == 0xFFFFFFFF:
+                lut[i] = 0
+            else:
+                if k not in cols:
+                    cols[k] = min(255, len(cols) + 1)
+                lut[i] = cols[k]
+        idx_frames.append(lut[inv.reshape(h, w)])
+    n_bits = max(2, (len(cols)).bit_length())
+    table = [(0, 0, 0)] + [((k >> 16) & 255, (k >> 8) & 255, k & 255) for k in cols]
+    table += [(0, 0, 0)] * ((1 << n_bits) - len(table))
+    out = bytearray(b"GIF89a")
+    out += struct.pack("<HHBBB", w, h, 0xF0 | (n_bits - 1), 0, 0)
+    for c in table[:1 << n_bits]:
+        out += bytes(c)
+    out += b"!\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00"          # 无限循环
+    for idx, d in zip(idx_frames, delays_cs):
+        out += b"!\xf9\x04" + bytes([(2 << 2) | 1]) + struct.pack("<H", max(2, int(d))) + b"\x00\x00"
+        out += b"," + struct.pack("<HHHHB", 0, 0, w, h, 0)
+        out += bytes([n_bits])
+        data = _lzw(idx.astype(np.uint8).ravel().tobytes(), n_bits)
+        for i in range(0, len(data), 255):
+            chunk = data[i:i + 255]
+            out += bytes([len(chunk)]) + chunk
+        out += b"\x00"
+    out += b";"
+    with open(path, "wb") as fh:
+        fh.write(out)
 
 
 # ---------------------------------------------------------------- Blender 图像读写
@@ -329,7 +429,11 @@ def is_helper(o):
 
 
 def targets(context):
-    obs = [o for o in context.selected_objects if o.type in GEOM and not is_helper(o)]
+    sel = list(context.selected_objects)
+    for o in list(sel):
+        if o.type == 'ARMATURE':      # 选的是骨架：把它带着的网格也算上
+            sel += [c for c in o.children_recursive if c.type in GEOM]
+    obs = list(dict.fromkeys(o for o in sel if o.type in GEOM and not is_helper(o)))
     if not obs:
         obs = [o for o in context.visible_objects if o.type == 'MESH' and not is_helper(o)]
     return obs
@@ -342,9 +446,36 @@ def world_corners(obs):
     return pts
 
 
-def world_verts(obs, cap=400000):
-    """选中模型的顶点（世界坐标，numpy）。太多时均匀抽一部分，够用来量外形"""
+def world_verts(obs, cap=400000, frames=None):
+    """选中模型的顶点（世界坐标，numpy）。太多时均匀抽一部分，够用来量外形。
+    frames 给了的话，逐帧取变形后的顶点合在一起（动画的每个 pose 都要框得下）"""
     import numpy as np
+    if frames:
+        sc = bpy.context.scene
+        keep = sc.frame_current
+        out = []
+        try:
+            for f in frames:
+                sc.frame_set(f)
+                dg = bpy.context.evaluated_depsgraph_get()
+                for o in obs:
+                    eo = o.evaluated_get(dg)
+                    try:
+                        me = eo.to_mesh()
+                    except Exception:
+                        continue
+                    n = len(me.vertices)
+                    if n:
+                        co = np.empty(n * 3, dtype=np.float32)
+                        me.vertices.foreach_get("co", co)
+                        co = co.reshape(n, 3)[::max(1, n * len(frames) // cap)]
+                        m = np.array(eo.matrix_world)
+                        out.append(co @ m[:3, :3].T + m[:3, 3])
+                    eo.to_mesh_clear()
+        finally:
+            sc.frame_set(keep)
+        if out:
+            return np.concatenate(out)
     out = []
     total = sum(len(o.data.vertices) for o in obs if o.type == 'MESH') or 1
     for o in obs:
@@ -360,13 +491,13 @@ def world_verts(obs, cap=400000):
     return np.concatenate(out) if out else np.zeros((1, 3))
 
 
-def frame_camera(context, view):
+def frame_camera(context, view, frames=None):
     """建（或复用）一台正交相机，按视角对准选中的模型，刚好把它框进画面。
     按真实顶点量外形（比包围盒紧）；出多个方向时，取每个方向都装得下的大小。"""
     import numpy as np
     sc = context.scene
     p = sc.xm_pixel
-    V = world_verts(targets(context))
+    V = world_verts(targets(context), frames=frames)
     lo, hi = V.min(0), V.max(0)
     center = Vector(((lo + hi) / 2).tolist())
     az, el = (math.radians(a) for a in VIEW_ANG[view])
@@ -491,6 +622,12 @@ def on_palette(self, context):
         refresh_custom_preview()
 
 
+class XMPX_Pose(bpy.types.PropertyGroup):
+    frame: IntProperty(name="帧", description="时间轴上的第几帧")
+    hold: IntProperty(name="停留", min=1, max=48, default=2,
+                      description="这个 pose 停几拍。定格动画常用一拍二（2）、一拍三（3）；关键的姿势可以停久一点")
+
+
 class XMPX_Color(bpy.types.PropertyGroup):
     color: FloatVectorProperty(name="颜色", subtype='COLOR_GAMMA', size=3, min=0.0, max=1.0,
                                default=(0.5, 0.5, 0.5), update=refresh_custom_preview)
@@ -498,6 +635,12 @@ class XMPX_Color(bpy.types.PropertyGroup):
 
 class XMPX_Props(bpy.types.PropertyGroup):
     custom_colors: CollectionProperty(type=XMPX_Color)
+    poses: CollectionProperty(type=XMPX_Pose)
+    pose_index: IntProperty()
+    anim_fps: IntProperty(name="节拍", min=1, max=60, default=12,
+                          description="一秒几拍。停留 2 拍、节拍 12，就是这个 pose 停 1/6 秒")
+    anim_gif: BoolProperty(name="同时出 GIF", default=True, description="每个方向存一个会动的 GIF，用放大预览的倍数")
+    anim_step: IntProperty(name="间隔", min=1, max=100, default=4, description="「每隔几帧」用：每隔多少帧取一个 pose")
     cam_src: EnumProperty(name="相机", default='PIXEL', items=[
         ('PIXEL', "像素相机", "正交相机，没有透视，像素游戏常用；转方向时大小不变"),
         ('SCENE', "当前相机", "直接用场景现在的相机，比如 XM_Studio 摆好的机位（带透视和焦距）")],
@@ -555,6 +698,125 @@ class XMPX_OT_camera(bpy.types.Operator):
         return {'FINISHED'}
 
 
+def render_grid(op, context, poses=None):
+    """渲染核心：返回 grid[方向][pose] = 像素图。poses 是帧号列表（动画用），None 就只渲当前帧。
+    渲染期间临时改的设置（引擎、分辨率、相机、隐藏的物体、当前帧）最后都会还原。"""
+    sc = context.scene
+    p = sc.xm_pixel
+    cam = sc.camera
+    if p.cam_src == 'SCENE':
+        restore_scene_camera(sc)
+        cam = sc.camera
+        if cam is None:
+            op.report({'ERROR'}, "场景里还没有相机")
+            return None
+        # 转方向时绕模型中心转
+        V = world_verts(targets(context), frames=poses)
+        cam["xm_center"] = ((V.min(0) + V.max(0)) / 2).tolist()
+    elif p.auto_frame or cam is None or cam.name != CAM_NAME:
+        sync_frame(context=context)
+        cam = frame_camera(context, p.view, frames=poses)
+    r = sc.render
+    keep = dict(engine=r.engine, rx=r.resolution_x, ry=r.resolution_y, pct=r.resolution_percentage,
+                pax=r.pixel_aspect_x, pay=r.pixel_aspect_y, frame=sc.frame_current,
+                trans=r.film_transparent, path=r.filepath, fmt=r.image_settings.file_format,
+                mode=r.image_settings.color_mode, cam_m=cam.matrix_world.copy())
+    shading = None
+    # 只渲染要做成像素图的模型：背景板、地面、别的物体先藏起来，背景才是透明的
+    solo = set(targets(context))
+    hidden = []
+    for o in sc.objects:
+        if o.type in GEOM and o not in solo and not o.hide_render:
+            o.hide_render = True
+            hidden.append(o)
+    grid = []
+    lock = {}          # 第一张定下的色阶和自动调色板，后面所有帧共用
+    try:
+        ow, oh = out_size(sc)
+        r.resolution_x = ow * p.supersample
+        r.resolution_y = oh * p.supersample
+        r.resolution_percentage = 100
+        r.pixel_aspect_x = r.pixel_aspect_y = 1.0
+        r.film_transparent = True
+        r.image_settings.file_format = 'PNG'
+        r.image_settings.color_mode = 'RGBA'
+        if p.engine == 'FAST':
+            r.engine = 'BLENDER_WORKBENCH'
+            s = sc.display.shading
+            shading = dict(light=s.light, color=s.color_type, cav=s.show_cavity, shadow=s.show_shadows)
+            s.light = 'STUDIO'
+            s.color_type = {'SINGLE': 'SINGLE', 'MATERIAL': 'MATERIAL', 'VERTEX': 'VERTEX'}[p.color_src]
+            if p.color_src == 'SINGLE':
+                shading["single"] = tuple(s.single_color)
+                s.single_color = (0.8, 0.8, 0.8)
+            s.show_cavity = p.cavity
+            if p.cavity:
+                s.cavity_type = 'BOTH'
+            s.show_shadows = p.shadow
+        center = Vector(cam.get("xm_center", (0, 0, 0)))
+        n = int(p.directions)
+        frames = poses or [None]
+        tmp = os.path.join(tempfile.gettempdir(), "xm_pixel_frame.png")
+        wm = context.window_manager
+        wm.progress_begin(0, n * len(frames))
+        for k in range(n):
+            # 相机绕模型中心转一圈（模型不动）
+            rot = Matrix.Translation(center) @ Matrix.Rotation(2 * math.pi * k / n, 4, 'Z') @ Matrix.Translation(-center)
+            cam.matrix_world = rot @ keep["cam_m"]
+            # 色阶每个方向各定一次（背面通常比较暗，各自拉满）；自动调色板全程共用一套
+            lock = {"pal": lock["pal"]} if "pal" in lock else {}
+            row = []
+            for j, f in enumerate(frames):
+                if f is not None:
+                    sc.frame_set(f)
+                    cam.matrix_world = rot @ keep["cam_m"]     # 相机自己有动画的话也压住
+                r.filepath = tmp
+                bpy.ops.render.render(write_still=True)
+                row.append(pixelize(load_png(tmp), p, lock))
+                wm.progress_update(k * len(frames) + j + 1)
+            grid.append(row)
+        wm.progress_end()
+    finally:
+        for o in hidden:
+            o.hide_render = False
+        if sc.frame_current != keep["frame"]:
+            sc.frame_set(keep["frame"])
+        cam.matrix_world = keep["cam_m"]
+        r.engine = keep["engine"]
+        r.resolution_x, r.resolution_y, r.resolution_percentage = keep["rx"], keep["ry"], keep["pct"]
+        r.pixel_aspect_x, r.pixel_aspect_y = keep["pax"], keep["pay"]
+        r.film_transparent = keep["trans"]
+        r.filepath = keep["path"]
+        r.image_settings.file_format = keep["fmt"]
+        r.image_settings.color_mode = keep["mode"]
+        if shading:
+            s = sc.display.shading
+            s.light, s.color_type, s.show_cavity, s.show_shadows = (
+                shading["light"], shading["color"], shading["cav"], shading["shadow"])
+            if "single" in shading:
+                s.single_color = shading["single"]
+    return grid
+
+
+def save_outputs(context, sheet, name_tag):
+    """存原尺寸 PNG 和放大预览，打开到图像编辑器里，返回原尺寸文件路径"""
+    import numpy as np
+    p = context.scene.xm_pixel
+    folder = out_folder(p)
+    os.makedirs(folder, exist_ok=True)
+    base = bpy.path.clean_name(p.prefix or (targets(context)[0].name if targets(context) else "pixel"))
+    native = os.path.join(folder, "%s_%s.png" % (base, name_tag))
+    img = save_png(sheet, native, IMG_NAME)
+    if p.preview_scale > 1:
+        big = np.repeat(np.repeat(sheet, p.preview_scale, 0), p.preview_scale, 1)
+        save_png(big, native[:-4] + "_x%d.png" % p.preview_scale, IMG_NAME + "_preview")
+    for area in context.screen.areas if context.screen else []:
+        if area.type == 'IMAGE_EDITOR':
+            area.spaces.active.image = img
+            break
+    return native
+
+
 class XMPX_OT_render(bpy.types.Operator):
     """渲染成像素图，保存 PNG，并在图像编辑器里打开"""
     bl_idname = "xmpx.render"
@@ -562,102 +824,14 @@ class XMPX_OT_render(bpy.types.Operator):
 
     def execute(self, context):
         import numpy as np
-        sc = context.scene
-        p = sc.xm_pixel
-        cam = sc.camera
-        if p.cam_src == 'SCENE':
-            restore_scene_camera(sc)
-            cam = sc.camera
-            if cam is None:
-                self.report({'ERROR'}, "场景里还没有相机")
-                return {'CANCELLED'}
-            # 转方向时绕模型中心转
-            V = world_verts(targets(context))
-            cam["xm_center"] = ((V.min(0) + V.max(0)) / 2).tolist()
-        elif p.auto_frame or cam is None or cam.name != CAM_NAME:
-            sync_frame(context=context)
-            cam = frame_camera(context, p.view)
-        r = sc.render
-        keep = dict(engine=r.engine, rx=r.resolution_x, ry=r.resolution_y, pct=r.resolution_percentage,
-                    pax=r.pixel_aspect_x, pay=r.pixel_aspect_y,
-                    trans=r.film_transparent, path=r.filepath, fmt=r.image_settings.file_format,
-                    mode=r.image_settings.color_mode, cam_m=cam.matrix_world.copy())
-        shading = None
-        # 只渲染要做成像素图的模型：背景板、地面、别的物体先藏起来，背景才是透明的
-        solo = set(targets(context))
-        hidden = []
-        for o in sc.objects:
-            if o.type in GEOM and o not in solo and not o.hide_render:
-                o.hide_render = True
-                hidden.append(o)
-        try:
-            ow, oh = out_size(sc)
-            r.resolution_x = ow * p.supersample
-            r.resolution_y = oh * p.supersample
-            r.resolution_percentage = 100
-            r.pixel_aspect_x = r.pixel_aspect_y = 1.0
-            r.film_transparent = True
-            r.image_settings.file_format = 'PNG'
-            r.image_settings.color_mode = 'RGBA'
-            if p.engine == 'FAST':
-                r.engine = 'BLENDER_WORKBENCH'
-                s = sc.display.shading
-                shading = dict(light=s.light, color=s.color_type, cav=s.show_cavity, shadow=s.show_shadows)
-                s.light = 'STUDIO'
-                s.color_type = {'SINGLE': 'SINGLE', 'MATERIAL': 'MATERIAL', 'VERTEX': 'VERTEX'}[p.color_src]
-                if p.color_src == 'SINGLE':
-                    shading["single"] = tuple(s.single_color)
-                    s.single_color = (0.8, 0.8, 0.8)
-                s.show_cavity = p.cavity
-                if p.cavity:
-                    s.cavity_type = 'BOTH'
-                s.show_shadows = p.shadow
-            center = Vector(cam.get("xm_center", (0, 0, 0)))
-            n = int(p.directions)
-            tmp = os.path.join(tempfile.gettempdir(), "xm_pixel_frame.png")
-            frames = []
-            wm = context.window_manager
-            wm.progress_begin(0, n)
-            for k in range(n):
-                # 相机绕模型中心转一圈（模型不动）
-                rot = Matrix.Translation(center) @ Matrix.Rotation(2 * math.pi * k / n, 4, 'Z') @ Matrix.Translation(-center)
-                cam.matrix_world = rot @ keep["cam_m"]
-                r.filepath = tmp
-                bpy.ops.render.render(write_still=True)
-                frames.append(pixelize(load_png(tmp), p))
-                wm.progress_update(k + 1)
-            wm.progress_end()
-        finally:
-            for o in hidden:
-                o.hide_render = False
-            cam.matrix_world = keep["cam_m"]
-            r.engine = keep["engine"]
-            r.resolution_x, r.resolution_y, r.resolution_percentage = keep["rx"], keep["ry"], keep["pct"]
-            r.pixel_aspect_x, r.pixel_aspect_y = keep["pax"], keep["pay"]
-            r.film_transparent = keep["trans"]
-            r.filepath = keep["path"]
-            r.image_settings.file_format = keep["fmt"]
-            r.image_settings.color_mode = keep["mode"]
-            if shading:
-                s = sc.display.shading
-                s.light, s.color_type, s.show_cavity, s.show_shadows = (
-                    shading["light"], shading["color"], shading["cav"], shading["shadow"])
-                if "single" in shading:
-                    s.single_color = shading["single"]
+        grid = render_grid(self, context)
+        if grid is None:
+            return {'CANCELLED'}
+        frames = [row[0] for row in grid]
         sheet = np.concatenate(frames, axis=1)
-        folder = out_folder(p)
-        os.makedirs(folder, exist_ok=True)
-        base = bpy.path.clean_name(p.prefix or (targets(context)[0].name if targets(context) else "pixel"))
-        tag = "_%ddir" % len(frames) if len(frames) > 1 else ""
-        native = os.path.join(folder, "%s_%dx%d%s.png" % (base, sheet.shape[1] // len(frames), sheet.shape[0], tag))
-        img = save_png(sheet, native, IMG_NAME)
-        if p.preview_scale > 1:
-            big = np.repeat(np.repeat(sheet, p.preview_scale, 0), p.preview_scale, 1)
-            save_png(big, native[:-4] + "_x%d.png" % p.preview_scale, IMG_NAME + "_preview")
-        for area in context.screen.areas if context.screen else []:
-            if area.type == 'IMAGE_EDITOR':
-                area.spaces.active.image = img
-                break
+        h, w = frames[0].shape[:2]
+        tag = "%dx%d" % (w, h) + ("_%ddir" % len(frames) if len(frames) > 1 else "")
+        native = save_outputs(context, sheet, tag)
         self.report({'INFO'}, "像素图存好了：%s" % native)
         return {'FINISHED'}
 
@@ -754,6 +928,212 @@ class XMPX_OT_open(bpy.types.Operator):
         os.makedirs(folder, exist_ok=True)
         bpy.ops.wm.path_open(filepath=folder)
         return {'FINISHED'}
+
+
+# ---------------------------------------------------------------- 动画（定格）
+
+def _fcurves(action):
+    """兼容老动作和 4.4+ 的分层动作，列出所有曲线"""
+    if action is None:
+        return []
+    if hasattr(action, "layers") and len(action.layers):
+        out = []
+        for layer in action.layers:
+            for strip in layer.strips:
+                for bag in getattr(strip, "channelbags", []):
+                    out += list(bag.fcurves)
+        return out
+    return list(getattr(action, "fcurves", []))
+
+
+def key_frames(context):
+    """选中的模型和带动它们的骨架上，所有关键帧所在的帧"""
+    obs = set(targets(context)) | set(context.selected_objects)
+    for o in list(obs):
+        if o.parent is not None:
+            obs.add(o.parent)
+        for m in getattr(o, "modifiers", []):
+            if m.type == 'ARMATURE' and m.object is not None:
+                obs.add(m.object)
+    frames = set()
+    for o in obs:
+        ad = o.animation_data
+        if ad and ad.action:
+            for fc in _fcurves(ad.action):
+                frames.update(int(round(k.co.x)) for k in fc.keyframe_points)
+    sc = context.scene
+    return sorted(f for f in frames if sc.frame_start <= f <= sc.frame_end)
+
+
+def set_poses(p, frames, hold=None):
+    old = {ps.frame: ps.hold for ps in p.poses}
+    p.poses.clear()
+    for f in sorted(set(frames)):
+        ps = p.poses.add()
+        ps.frame = f
+        ps.hold = hold or old.get(f, 2)
+
+
+class XMPX_OT_pose_add(bpy.types.Operator):
+    """把时间轴上的当前帧加进 pose 列表"""
+    bl_idname = "xmpx.pose_add"
+    bl_label = "加入当前帧"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        p = context.scene.xm_pixel
+        f = context.scene.frame_current
+        if any(ps.frame == f for ps in p.poses):
+            self.report({'INFO'}, "第 %d 帧已经在列表里了" % f)
+            return {'CANCELLED'}
+        set_poses(p, [ps.frame for ps in p.poses] + [f])
+        p.pose_index = [ps.frame for ps in p.poses].index(f)
+        return {'FINISHED'}
+
+
+class XMPX_OT_pose_keys(bpy.types.Operator):
+    """用关键帧当 pose：动画师 K 过的地方通常就是最重要的姿势"""
+    bl_idname = "xmpx.pose_keys"
+    bl_label = "用关键帧"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        frames = key_frames(context)
+        if not frames:
+            self.report({'WARNING'}, "选中的模型和骨架上没找到关键帧")
+            return {'CANCELLED'}
+        set_poses(context.scene.xm_pixel, frames)
+        self.report({'INFO'}, "找到 %d 个关键帧" % len(frames))
+        return {'FINISHED'}
+
+
+class XMPX_OT_pose_step(bpy.types.Operator):
+    """从开始帧到结束帧，每隔几帧取一个 pose"""
+    bl_idname = "xmpx.pose_step"
+    bl_label = "每隔几帧"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        sc = context.scene
+        p = sc.xm_pixel
+        set_poses(p, list(range(sc.frame_start, sc.frame_end + 1, p.anim_step)), hold=p.anim_step if p.anim_step <= 4 else 2)
+        return {'FINISHED'}
+
+
+class XMPX_OT_pose_remove(bpy.types.Operator):
+    """从列表里删掉这个 pose"""
+    bl_idname = "xmpx.pose_remove"
+    bl_label = "删掉"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    index: IntProperty(default=-1)
+
+    def execute(self, context):
+        p = context.scene.xm_pixel
+        i = self.index if self.index >= 0 else p.pose_index
+        if 0 <= i < len(p.poses):
+            p.poses.remove(i)
+            p.pose_index = min(i, len(p.poses) - 1)
+        return {'FINISHED'}
+
+
+class XMPX_OT_pose_clear(bpy.types.Operator):
+    """清空 pose 列表"""
+    bl_idname = "xmpx.pose_clear"
+    bl_label = "清空"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        context.scene.xm_pixel.poses.clear()
+        return {'FINISHED'}
+
+
+class XMPX_OT_pose_jump(bpy.types.Operator):
+    """跳到这一帧看看姿势"""
+    bl_idname = "xmpx.pose_jump"
+    bl_label = "跳过去"
+
+    frame: IntProperty()
+
+    def execute(self, context):
+        context.scene.frame_set(self.frame)
+        return {'FINISHED'}
+
+
+class XMPX_UL_poses(bpy.types.UIList):
+    def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
+        row = layout.row(align=True)
+        row.operator("xmpx.pose_jump", text="", icon='PLAY' if context.scene.frame_current == item.frame else 'KEYFRAME',
+                     emboss=False).frame = item.frame
+        row.label(text="%02d · 第 %d 帧" % (index + 1, item.frame))
+        row.prop(item, "hold", text="停留")
+        row.operator("xmpx.pose_remove", text="", icon='X', emboss=False).index = index
+
+
+class XMPX_OT_anim(bpy.types.Operator):
+    """把列表里的 pose 逐个渲成像素图：精灵表一行一个方向、一列一个 pose，同时出 GIF"""
+    bl_idname = "xmpx.anim"
+    bl_label = "生成动画"
+
+    def execute(self, context):
+        import numpy as np
+        p = context.scene.xm_pixel
+        poses = [(ps.frame, ps.hold) for ps in p.poses]
+        if len(poses) < 2:
+            self.report({'ERROR'}, "至少要 2 个 pose")
+            return {'CANCELLED'}
+        grid = render_grid(self, context, [f for f, _ in poses])
+        if grid is None:
+            return {'CANCELLED'}
+        sheet = np.concatenate([np.concatenate(row, axis=1) for row in grid], axis=0)
+        h, w = grid[0][0].shape[:2]
+        tag = "%dx%d_%dpose" % (w, h, len(poses)) + ("_%ddir" % len(grid) if len(grid) > 1 else "")
+        native = save_outputs(context, sheet, tag)
+        msg = "精灵表存好了：%s" % native
+        if p.anim_gif:
+            delays = [hold * 100.0 / p.anim_fps for _, hold in poses]
+            for k, row in enumerate(grid):
+                gif = native[:-4] + ("_dir%d" % (k + 1) if len(grid) > 1 else "") + ".gif"
+                write_gif(gif, row, delays, max(1, p.preview_scale))
+            msg += "，GIF %d 个" % len(grid)
+        self.report({'INFO'}, msg)
+        return {'FINISHED'}
+
+
+class XMPX_PT_anim(bpy.types.Panel):
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'UI'
+    bl_category = "XM_Pixel"
+    bl_label = "⑤ 动画（定格）"
+    bl_parent_id = "XMPX_PT_main"
+    bl_options = {'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        p = context.scene.xm_pixel
+        lay = self.layout
+        lay.label(text="挑几个最重要的姿势，一张一张渲，像定格动画", icon='INFO')
+        row = lay.row(align=True)
+        row.operator("xmpx.pose_add", icon='ADD')
+        row.operator("xmpx.pose_keys", icon='KEYFRAME_HLT')
+        row = lay.row(align=True)
+        row.operator("xmpx.pose_step", icon='SEQ_STRIP_DUPLICATE')
+        row.prop(p, "anim_step", text="间隔")
+        lay.template_list("XMPX_UL_poses", "", p, "poses", p, "pose_index", rows=4)
+        row = lay.row(align=True)
+        n = len(p.poses)
+        total = sum(ps.hold for ps in p.poses)
+        row.label(text="%d 个 pose · 共 %.2f 秒" % (n, total / max(1, p.anim_fps)))
+        row.operator("xmpx.pose_clear", text="", icon='TRASH')
+        col = lay.column()
+        col.use_property_split = True
+        col.use_property_decorate = False
+        col.prop(p, "anim_fps", text="节拍（拍/秒）")
+        col.prop(p, "anim_gif")
+        r = lay.row()
+        r.scale_y = 1.6
+        r.enabled = n >= 2
+        r.operator("xmpx.anim", icon='RENDER_ANIMATION')
+        lay.label(text="方向、尺寸、颜色都用上面的设置", icon='BLANK1')
 
 
 # ---------------------------------------------------------------- 面板
@@ -864,8 +1244,10 @@ class XMPX_PT_main(bpy.types.Panel):
         col.label(text="官方下载：caoluofei.github.io/xm-tools")
 
 
-classes = (XMPX_Color, XMPX_Props, XMPX_OT_camera, XMPX_OT_size, XMPX_OT_color_add, XMPX_OT_color_remove,
-           XMPX_OT_custom_from, XMPX_OT_render, XMPX_OT_open, XMPX_PT_main)
+classes = (XMPX_Pose, XMPX_Color, XMPX_Props, XMPX_OT_camera, XMPX_OT_size, XMPX_OT_color_add, XMPX_OT_color_remove,
+           XMPX_OT_custom_from, XMPX_OT_render, XMPX_OT_open, XMPX_OT_pose_add, XMPX_OT_pose_keys,
+           XMPX_OT_pose_step, XMPX_OT_pose_remove, XMPX_OT_pose_clear, XMPX_OT_pose_jump, XMPX_UL_poses,
+           XMPX_OT_anim, XMPX_PT_main, XMPX_PT_anim)
 
 
 def register():
