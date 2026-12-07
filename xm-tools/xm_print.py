@@ -13,7 +13,7 @@
 bl_info = {
     "name": "XM_Print",
     "author": "XM",
-    "version": (1, 2, 0),
+    "version": (1, 2, 1),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Print",
     "description": "3D 打印前处理：按高度缩放、检查修复、切件加插销、掏空、防吸盘检测、排液孔和孔塞、分件导出 STL",
@@ -54,8 +54,9 @@ def ensure_mm(scene):
                 sp.clip_end = max(sp.clip_end, 20000.0)
 
 
-def mesh_targets(context):
-    """选中的模型（不算切割面）。只选了切割面时，退回到上一次操作的模型。"""
+def mesh_targets(context, remember=True):
+    """选中的模型（不算切割面）。只选了切割面时，退回到上一次操作的模型。
+    remember=False 用在面板绘制里：画界面时不写场景数据。"""
     obs = [o for o in context.selected_objects if o.type == 'MESH' and not o.get(CUT_TAG)]
     a = context.active_object
     if not obs and a and a.type == 'MESH' and not a.get(CUT_TAG):
@@ -63,7 +64,7 @@ def mesh_targets(context):
     p = context.scene.xmp
     if obs:
         names = "\n".join(o.name for o in obs)
-        if p.last_targets != names:
+        if remember and p.last_targets != names:
             p.last_targets = names
     else:
         obs = [bpy.data.objects[n] for n in p.last_targets.split("\n")
@@ -102,6 +103,29 @@ def world_bbox(obs):
             mn[i] = min(mn[i], lo[i])
             mx[i] = max(mx[i], hi[i])
     return mn, mx
+
+
+# 面板上显示尺寸用的包围盒缓存：几十万面的雕刻模型每次重画都去扫全部顶点会卡，
+# 所以算一次存起来，模型改了（网格或变换有更新）再清掉重算
+_BBOX_CACHE = {}
+
+
+def world_bbox_cached(obs):
+    key = tuple(o.name for o in obs)
+    hit = _BBOX_CACHE.get(key)
+    if hit is None:
+        hit = _BBOX_CACHE[key] = world_bbox(obs)
+    return hit
+
+
+@bpy.app.handlers.persistent
+def _bbox_invalidate(scene, depsgraph):
+    if not _BBOX_CACHE:
+        return
+    for u in depsgraph.updates:
+        if isinstance(u.id, (bpy.types.Object, bpy.types.Mesh)) and (u.is_updated_geometry or u.is_updated_transform):
+            _BBOX_CACHE.clear()
+            return
 
 
 def bm_of(ob):
@@ -1121,13 +1145,13 @@ class XMP_PT_main(XMP_PT_base, bpy.types.Panel):
 
     def draw(self, context):
         lay = self.layout
-        obs = mesh_targets(context)
+        obs = mesh_targets(context, remember=False)
         box = lay.box()
         if not obs:
             box.label(text="选中要打印的模型", icon='INFO')
             xm_credit(lay)
             return
-        mn, mx = world_bbox(obs)
+        mn, mx = world_bbox_cached(obs)
         d = mx - mn
         col = box.column(align=True)
         col.label(text="%s%s" % (obs[0].name, " 等 %d 个" % len(obs) if len(obs) > 1 else ""),
@@ -1268,9 +1292,14 @@ def register():
     for c in classes:
         bpy.utils.register_class(c)
     bpy.types.Scene.xmp = PointerProperty(type=XMP_Props)
+    if _bbox_invalidate not in bpy.app.handlers.depsgraph_update_post:
+        bpy.app.handlers.depsgraph_update_post.append(_bbox_invalidate)
 
 
 def unregister():
+    if _bbox_invalidate in bpy.app.handlers.depsgraph_update_post:
+        bpy.app.handlers.depsgraph_update_post.remove(_bbox_invalidate)
+    _BBOX_CACHE.clear()
     del bpy.types.Scene.xmp
     for c in reversed(classes):
         bpy.utils.unregister_class(c)

@@ -200,7 +200,7 @@ a.inv-item:hover,a.inv-item:focus-visible{border-color:var(--or2);background:var
         <canvas width="48" height="48" data-badge="PRINT" aria-hidden="true"></canvas>
         <div>
           <h2 class="en">XM_Print</h2>
-          <div class="ver en">VER 1.2.0</div>
+          <div class="ver en">VER 1.2.1</div>
         </div>
       </div>
       <p>3D 打印前处理：按高度缩放、检查修复、切件加插销、掏空、防吸盘检测、排液孔和孔塞、分件导出 STL。雕完直接拿去切片，做 GK 不用再手动折腾。</p>
@@ -667,7 +667,7 @@ document.querySelectorAll('[data-ic]').forEach(cv=>{const [kind,k]=cv.dataset.ic
 
 /* 道具栏：左上角菜单。以后加新工具，在 TOOLS 里加一行就行 */
 const TOOLS=[{name:'XM_Studio',ver:'2.10.3',desc:'一键打光渲染',href:'#xm-studio',badge:'STUDIO',about:'雕刻模型的打光相机。导入模型，一键上材质、打灯、摆机位，出图和转台都交给它。'},
-  {name:'XM_Print',ver:'1.2.0',desc:'3D 打印前处理',href:'#xm-print',badge:'PRINT',about:'GK 打印前的工具箱。缩放、修破面、切件加插销、掏空开孔，最后分件导出 STL。'}];
+  {name:'XM_Print',ver:'1.2.1',desc:'3D 打印前处理',href:'#xm-print',badge:'PRINT',about:'GK 打印前的工具箱。缩放、修破面、切件加插销、掏空开孔，最后分件导出 STL。'}];
 const LOCKED=1;
 const invBtn=document.getElementById('invBtn'),invMenu=document.getElementById('invMenu');
 document.getElementById('invList').innerHTML=TOOLS.map(t=>`<a class="inv-item" href="${t.href}"${t.cur?' aria-current="page"':''}><span class="cur">▶</span><canvas width="48" height="48" data-badge="${t.badge}" aria-hidden="true"></canvas><span><b>${t.name}</b><small>VER ${t.ver} · ${t.desc}</small></span></a>`).join('')
@@ -1183,6 +1183,7 @@ document.getElementById('skins').addEventListener('click',()=>setTimeout(()=>{dr
 
 /* 更新日志 */
 const LOG=[
+  ['XM_Print','1.2.1','不卡了',['面板显示的尺寸改成算一次存起来，模型改了才重算；大模型选中时侧栏不再卡','画面板时不再写入场景数据']],
   ['XM_Print','1.2.0','颜色标记问题',['「显示破面」改成用顶点色标记：破面那一圈是紫色','「显示太薄」改成从黄到红的颜色：比最小壁厚薄的地方越薄越红，接近下限的是黄色','视图会自动切到顶点色显示；多了「清除标记」按钮，一键恢复原来的样子']],
   ['XM_Print','1.1.1','署名与协议',['文件开头加上作者和 GPL-3.0 协议声明','面板底部显示「免费插件」和官方下载地址','插件设置里多了文档链接，直接跳到官网']],
   ['XM_Studio','2.10.3','署名与协议',['文件开头加上作者和 GPL-3.0 协议声明','面板底部显示「免费插件」和官方下载地址','插件设置里多了文档链接，直接跳到官网']],
