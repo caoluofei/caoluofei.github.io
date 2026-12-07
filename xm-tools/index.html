@@ -56,7 +56,14 @@ a.inv-item:hover,a.inv-item:focus-visible{border-color:var(--or2);background:var
 .inv-item canvas{width:36px;height:36px}
 .inv-item.inv-lock{color:var(--dim);cursor:not-allowed}
 .inv-item .q{width:36px;height:36px;display:grid;place-items:center;border:2px dashed var(--line);font-family:"Silkscreen",monospace;color:var(--line)}
-.stripe{height:12px;background:repeating-linear-gradient(-45deg,var(--or) 0 10px,var(--top) 10px 20px)}
+.stripe{position:relative;height:50px;background:var(--bg)}
+.stripe::before{content:"";position:absolute;left:0;right:0;top:0;height:7px;z-index:1;background:linear-gradient(color-mix(in srgb,var(--ink) 55%,var(--top)) 0 2px,color-mix(in srgb,var(--ink) 25%,var(--top)) 2px 4px,var(--top) 4px)}
+.stripe::after{content:"";position:absolute;left:0;right:0;top:7px;height:42px;
+  --a:var(--or);--b:color-mix(in srgb,var(--ink) 88%,var(--or));
+  background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)) 0 0/100% 6px no-repeat,
+    linear-gradient(rgba(255,255,255,.18),rgba(255,255,255,.18)) 0 6px/100% 6px no-repeat,
+    repeating-linear-gradient(90deg,var(--a) 0 30px,color-mix(in srgb,var(--a) 70%,#000) 30px 36px,var(--b) 36px 66px,color-mix(in srgb,var(--b) 75%,#000) 66px 72px);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 7' shape-rendering='crispEdges'%3E%3Crect x='0' y='0' width='6' height='5'/%3E%3Crect x='1' y='5' width='4' height='1'/%3E%3Crect x='2' y='6' width='2' height='1'/%3E%3Crect x='6' y='0' width='6' height='5'/%3E%3Crect x='7' y='5' width='4' height='1'/%3E%3Crect x='8' y='6' width='2' height='1'/%3E%3C/svg%3E") 0 0/72px 42px repeat-x;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 7' shape-rendering='crispEdges'%3E%3Crect x='0' y='0' width='6' height='5'/%3E%3Crect x='1' y='5' width='4' height='1'/%3E%3Crect x='2' y='6' width='2' height='1'/%3E%3Crect x='6' y='0' width='6' height='5'/%3E%3Crect x='7' y='5' width='4' height='1'/%3E%3Crect x='8' y='6' width='2' height='1'/%3E%3C/svg%3E") 0 0/72px 42px repeat-x}
 </style>
 <header class="top">
   <div class="wrap">
