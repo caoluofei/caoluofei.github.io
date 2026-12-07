@@ -475,6 +475,25 @@ footer{border-top:0}
 @keyframes jit{50%{transform:translate(0,1px)}}
 .radio.ff .r-lcd .tt,.radio.rew .r-lcd .tt{animation:led .35s steps(2) infinite}
 .r-note{font-size:11px;color:var(--dim);margin:0}
+.r-ch{display:grid;grid-template-columns:1fr 1fr;gap:0;border:2px solid var(--lo);background:var(--top);padding:2px;box-shadow:inset 2px 2px 0 color-mix(in srgb,#000 45%,var(--top))}
+.r-ch button{font:inherit;font-family:"Silkscreen",monospace;font-size:11px;letter-spacing:1px;min-height:30px;background:none;border:0;color:var(--dim);cursor:pointer}
+.r-ch button[aria-pressed=true]{background:var(--or);color:var(--btnInk);box-shadow:0 2px 0 var(--shadow)}
+.r-sp{border:2px solid var(--lo);background:var(--top);padding:6px;box-shadow:inset 2px 2px 0 color-mix(in srgb,#000 45%,var(--top)),0 2px 0 var(--hi)}
+.r-sp[hidden]{display:none}
+.r-sp iframe{display:block;border:0;border-radius:10px}
+.r-sp-msg{font-size:12px;color:var(--dim);margin:6px 2px 2px}
+.r-sp-msg a{color:var(--or2)}
+.r-sp-form label{display:block;font-family:"DotGothic16",sans-serif;font-size:14px;color:var(--or2);margin:2px 2px 6px}
+.r-sp-form div{display:flex;gap:6px}
+.r-sp-form input{flex:1;min-width:0;font:inherit;font-size:13px;padding:8px;background:var(--panel);color:var(--ink);border:2px solid var(--lo)}
+.r-sp-form input:focus{border-color:var(--or);outline:none}
+.r-sp-form button,#rSpEject{font:inherit;font-family:"DotGothic16",sans-serif;font-size:13px;padding:6px 12px;min-height:38px;background:var(--or);color:var(--btnInk);border:0;box-shadow:0 3px 0 var(--shadow);cursor:pointer}
+.r-sp-form button:active,#rSpEject:active{transform:translateY(3px);box-shadow:none}
+.r-sp-bar{display:flex;align-items:flex-start;gap:8px}.r-sp-bar .r-sp-msg{flex:1}
+#rSpEject{background:var(--top);color:var(--or2);border:2px solid var(--or);min-height:32px;margin-top:6px;white-space:nowrap}
+.r-sp-err{color:#ff7a7a}
+.radio.sp .r-list,.radio.sp #rVolWrap{display:none}
+.radio.sp #rPrev,.radio.sp #rNext{opacity:.35;pointer-events:none}
 @media(max-width:600px){.radio{right:10px;bottom:10px}}
 </style>
 <div class="radio" id="radio">
@@ -483,10 +502,15 @@ footer{border-top:0}
     <div class="r-door"><canvas class="r-cas" id="rCas" width="160" height="100" aria-hidden="true"></canvas></div>
     <div class="r-lcd"><div class="tt" id="rTitle"></div><div class="row"><span id="rBy"></span><span class="en" id="rTime">0:00 / 0:00</span></div><div class="r-vu" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
     <div class="r-prog" aria-hidden="true"><i id="rBar"></i></div>
+    <div class="r-ch" role="group" aria-label="频道"><button type="button" data-ch="8bit" aria-pressed="true">8BIT 磁带</button><button type="button" data-ch="sp" aria-pressed="false">SPOTIFY</button></div>
     <div class="r-ctl"><button type="button" id="rPrev" aria-label="上一首"><span class="k">⏮</span><small aria-hidden="true">REW</small></button><button type="button" id="rPlay" aria-label="播放"><span class="k">▶</span><small aria-hidden="true">PLAY</small></button><button type="button" id="rNext" aria-label="下一首"><span class="k">⏭</span><small aria-hidden="true">FF</small></button></div>
     <div class="r-deck"><div class="r-grill" aria-hidden="true"></div><div class="r-vol" id="rVolWrap"><span>音量</span><span id="rVol" style="display:flex;gap:3px"></span></div></div>
     <ol class="r-list" id="rList"></ol>
-    <p class="r-note">全部是公版名曲的 8bit 编配和原创曲，浏览器实时合成。</p>
+    <div class="r-sp" id="rSp" hidden>
+      <form class="r-sp-form" id="rSpForm" hidden><label for="rSpIn">放入你的 Spotify 歌单</label><div><input id="rSpIn" type="text" inputmode="url" placeholder="https://open.spotify.com/playlist/…" autocomplete="off"><button type="submit">装入</button></div><p class="r-sp-msg" id="rSpErr">在 Spotify 里右键歌单 › 分享 › 复制歌单链接。只存在这台设备的浏览器里。</p></form>
+      <div id="rSpWrap" hidden><div id="rSpEmbed"></div><div class="r-sp-bar"><p class="r-sp-msg" id="rSpMsg">正在连接 Spotify…</p><button type="button" id="rSpEject">⏏ 换歌单</button></div></div>
+    </div>
+    <p class="r-note" id="rNote">全部是公版名曲的 8bit 编配和原创曲，浏览器实时合成。</p>
   </div>
   <button class="r-fab" id="radioFab" type="button" aria-expanded="false" aria-controls="radioPanel" aria-label="XM RADIO 电台"><canvas id="rIcon" width="20" height="12" aria-hidden="true"></canvas><span class="r-eq" aria-hidden="true"><i></i><i></i><i></i></span></button>
 </div>
@@ -905,12 +929,14 @@ const tape={
 const tsOK=()=>{const ok=SFX.on&&ac();if(ok)tsLoad();return ok;};
 /* 按键接线：先出机械声，音乐跟在后面 */
 function tsPlayPause(){
+  if(SP.mode){if(SP.ctl)SP.ctl.togglePlay();return;}
   if(!tsOK()){if(R.on)rStop();else rPlay(R.i);return;}
   const t=SFX.ctx.currentTime+.01;
   if(R.on){tape.release(t);tape.motorOff(t+.02);rStop();}
   else{tape.press(t);tape.motorOn(t+.05);rPlay(R.i,.42);}
 }
 function tsSkip(i,dir){
+  if(SP.mode)return;
   if(!tsOK()){rPlay(i);return;}
   if(TS.busy)return;TS.busy=true;
   const t=SFX.ctx.currentTime+.01,rec=!!TSB.wind,dur=rec?tape.windLen()-.3:.5,g0=tapePos();rStop();
@@ -931,6 +957,7 @@ function fmt(sec){sec=Math.max(0,Math.round(sec));return Math.floor(sec/60)+':'+
 let reelA=0;
 /* 整盘磁带当作一卷混音带：每首歌占一段，卷盘大小跟着在整卷里的位置走 */
 function tapePos(){const S=SONGS[R.i],tot=songBeats(S)*60/S.bpm,c=SFX.ctx;
+  if(SP.mode)return SP.dur?Math.min(1,SP.pos/SP.dur):0;
   if(TS.w){const u=Math.min(1,(performance.now()-TS.w.t0)/TS.w.dur),e=u<.5?2*u*u:1-2*(1-u)*(1-u);return TS.w.g0+(TS.w.g1-TS.w.g0)*e;}
   const p=R.on&&c?Math.min(1,Math.max(0,(c.currentTime-R.start)/tot)):0;return (R.i+p)/SONGS.length;}
 function drawCas(){
@@ -983,11 +1010,43 @@ function rUI(full){
     RD.vol.querySelectorAll('button').forEach(b=>b.classList.toggle('lit',+b.dataset.v<=R.vol));}
   RD.time.textContent=fmt(el)+' / '+fmt(tot);RD.bar.style.width=(tot?el/tot*100:0)+'%';
 }
+/* Spotify 频道：官方嵌入播放器（歌单），磁带机跟着它的播放状态转；完整播放要在浏览器里登录 Spotify */
+const SP={mode:false,on:false,pos:0,dur:0,ctl:null,loading:false,uri:''};
+try{SP.uri=localStorage.getItem('xm_sp_uri')||'';}catch(e){}
+const SPEL={box:document.getElementById('rSp'),msg:document.getElementById('rSpMsg'),note:document.getElementById('rNote'),form:document.getElementById('rSpForm'),inp:document.getElementById('rSpIn'),err:document.getElementById('rSpErr'),wrap:document.getElementById('rSpWrap')};
+/* 链接 → spotify:类型:ID（支持歌单、专辑、单曲、艺人，也认 spotify: 开头的写法） */
+function spParse(v){const m=String(v).trim().match(/(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?|spotify:)(playlist|album|track|artist)[\/:]([A-Za-z0-9]{10,})/);return m?'spotify:'+m[1]+':'+m[2]:'';}
+function spView(){const has=!!SP.uri;SPEL.form.hidden=has;SPEL.wrap.hidden=!has;if(!has){RD.box.classList.remove('on');SP.on=false;}}
+SPEL.form.addEventListener('submit',e=>{e.preventDefault();const u=spParse(SPEL.inp.value);
+  if(!u){SPEL.err.textContent='没认出来，要 open.spotify.com/playlist/… 这样的链接。';SPEL.err.classList.add('r-sp-err');return;}
+  SPEL.err.classList.remove('r-sp-err');SP.uri=u;try{localStorage.setItem('xm_sp_uri',u);}catch(x){}SPEL.inp.value='';spView();
+  if(tsOK())tape.lid(SFX.ctx.currentTime+.01,false);
+  if(SP.ctl)SP.ctl.loadUri(u);else spLoad();});
+document.getElementById('rSpEject').addEventListener('click',()=>{if(SP.ctl&&SP.on)SP.ctl.pause();SP.on=false;SP.pos=SP.dur=0;SP.uri='';try{localStorage.removeItem('xm_sp_uri');}catch(x){}
+  if(tsOK())tape.lid(SFX.ctx.currentTime+.01,true);spView();spUI();SPEL.inp.focus();});
+const GH_URL='https://caoluofei.github.io/xm-tools/';
+function spFail(){if(SP.ctl)return;SPEL.msg.innerHTML='这个页面加载不了 Spotify 播放器。去 <a href="'+GH_URL+'" target="_blank" rel="noopener">GitHub 版网站</a>就能用。';}
+function spLoad(){if(!SP.uri||SP.ctl||SP.loading)return;SP.loading=true;
+  window.onSpotifyIframeApiReady=API=>{API.createController(document.getElementById('rSpEmbed'),{uri:SP.uri,width:'100%',height:352,theme:'dark'},ctl=>{SP.ctl=ctl;SPEL.msg.textContent='在 Spotify 播放器里点歌，磁带机会跟着转。没登录 Spotify 的话只能听试听片段。';
+    ctl.addListener('playback_update',e=>{const d=e.data||{},was=SP.on;SP.on=!d.isPaused&&!d.isBuffering?true:(d.isPaused?false:SP.on);SP.pos=(d.position||0)/1000;SP.dur=(d.duration||0)/1000;
+      if(SP.mode&&was!==SP.on&&SFX.on&&SFX.ctx&&SFX.ctx.state==='running'){const t=SFX.ctx.currentTime+.01;if(SP.on){tsLoad();tape.press(t);tape.motorOn(t+.05);}else{tape.release(t);tape.motorOff(t+.02);}}
+      spUI();});});};
+  const sc=document.createElement('script');sc.src='https://open.spotify.com/embed/iframe-api/v1';sc.async=true;sc.onerror=spFail;document.body.appendChild(sc);
+  setTimeout(spFail,8000);}
+function spUI(){if(!SP.mode)return;RD.box.classList.toggle('on',SP.on);
+  RD.title.textContent='SPOTIFY';RD.by.textContent=SP.uri?'我的歌单':'还没放入歌单';RD.time.textContent=fmt(SP.pos)+' / '+fmt(SP.dur);RD.bar.style.width=(SP.dur?SP.pos/SP.dur*100:0)+'%';
+  RD.play.querySelector('.k').textContent=SP.on?'❚❚':'▶';RD.play.querySelector('small').textContent=SP.on?'PAUSE':'PLAY';RD.play.setAttribute('aria-label',SP.on?'暂停':'播放');}
+function setChannel(ch){const sp=ch==='sp';if(sp===SP.mode)return;SP.mode=sp;
+  document.querySelectorAll('.r-ch button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ch===ch)));
+  RD.box.classList.toggle('sp',sp);SPEL.box.hidden=!sp;SPEL.note.hidden=sp;
+  if(sp){if(R.on)rStop();spView();spLoad();spUI();}else{if(SP.ctl&&SP.on)SP.ctl.pause();SP.on=false;RD.box.classList.remove('on');rUI(true);}
+  if(tsOK())tape.tick(SFX.ctx.currentTime+.01);}
+document.querySelector('.r-ch').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setChannel(b.dataset.ch);});
 const rReduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 (function anim(){
   if(TS.w){const u=(performance.now()-TS.w.t0)/TS.w.dur;TS.spd=u>=1?0:TS.w.dir*.95*Math.min(1,u/.15)*(u>.88?(1-u)/.12:1);if(!rReduce)reelA+=TS.spd;
     const g=tapePos()*SONGS.length,k=Math.min(SONGS.length-1,Math.floor(g));RD.time.textContent=(TS.w.dir>0?'▶▶ ':'◀◀ ')+String(k+1).padStart(2,'0')+' / '+String(SONGS.length).padStart(2,'0');RD.bar.style.width=Math.max(0,Math.min(1,g-k))*100+'%';}
-  else if(R.on&&!rReduce)reelA+=.12;if(!RD.panel.hidden)drawCas();requestAnimationFrame(anim);})();
+  else if((R.on||(SP.mode&&SP.on))&&!rReduce)reelA+=.12;if(!RD.panel.hidden)drawCas();requestAnimationFrame(anim);})();
 rUI(true);
 RD.fab.addEventListener('click',()=>{const open=RD.panel.hidden;if(tsOK())tape.lid(SFX.ctx.currentTime+.01,open);RD.panel.hidden=!open;RD.fab.setAttribute('aria-expanded',open);RD.box.classList.toggle('open',open);if(open)drawCas();});
 document.getElementById('rMin').addEventListener('click',()=>{if(tsOK())tape.lid(SFX.ctx.currentTime+.01,false);RD.panel.hidden=true;RD.fab.setAttribute('aria-expanded','false');RD.box.classList.remove('open');RD.fab.focus();});
