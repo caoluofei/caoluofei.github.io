@@ -26,6 +26,8 @@ a{color:var(--or2)}
 :focus-visible{outline:3px solid var(--gr);outline-offset:3px}
 .px{border:4px solid var(--or);box-shadow:6px 6px 0 var(--shadow);background:var(--panel)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* 顶栏铺满整个窗口宽度：logo 贴左、按钮贴右，跟着窗口宽度走 */
+.top .wrap{max-width:none}
 /* 大屏的功能格子列数（放在最后，压过上面的默认规则） */
 @media(min-width:2100px){.wrap{max-width:min(90vw,2240px)}.item{grid-template-columns:minmax(0,1fr) minmax(0,2.1fr)}.feats,.flow{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(min-width:1500px) and (max-width:2099px){.feats,.flow{grid-template-columns:repeat(3,minmax(0,1fr))}}
