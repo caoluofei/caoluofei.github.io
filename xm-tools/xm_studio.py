@@ -1,11 +1,24 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# XM_Studio — Copyright (C) 2026 XM
+# 免费插件。官方下载：https://caoluofei.github.io/xm-tools/
+#
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version. This program is distributed in the hope that it will be
+# useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+# Public License for more details: <https://www.gnu.org/licenses/>.
+
 bl_info = {
     "name": "XM_Studio",
     "author": "XM",
-    "version": (2, 10, 2),
+    "version": (2, 10, 3),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Studio",
     "description": "导入雕刻模型，自动上材质（程序化/顶点色/SP 贴图）、三点光+轮廓光、相机取景，一键多角度渲染 / 转台",
     "category": "Render",
+    "doc_url": "https://caoluofei.github.io/xm-tools/",
 }
 
 import bpy
@@ -2735,6 +2748,15 @@ class XM_PT_base:
     bl_category = "XM_Studio"
 
 
+def xm_credit(lay):
+    """面板底部的署名：免费插件 + 官方下载地址"""
+    col = lay.column(align=True)
+    col.scale_y = 0.8
+    col.enabled = False
+    col.label(text="免费插件 · 作者 XM · GPL-3.0", icon='URL')
+    col.label(text="官方下载：caoluofei.github.io/xm-tools")
+
+
 class XM_PT_main(XM_PT_base, bpy.types.Panel):
     bl_idname = "XM_PT_main"
     bl_label = "XM_Studio"
@@ -2776,6 +2798,7 @@ class XM_PT_main(XM_PT_base, bpy.types.Panel):
             lay.prop(prefs, "ui_style", text="界面")
         except Exception:
             pass
+        xm_credit(lay)
 
 
 class XM_PT_material(XM_PT_base, bpy.types.Panel):

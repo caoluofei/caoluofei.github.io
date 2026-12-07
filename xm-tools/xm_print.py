@@ -1,11 +1,24 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# XM_Print — Copyright (C) 2026 XM
+# 免费插件。官方下载：https://caoluofei.github.io/xm-tools/
+#
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version. This program is distributed in the hope that it will be
+# useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+# Public License for more details: <https://www.gnu.org/licenses/>.
+
 bl_info = {
     "name": "XM_Print",
     "author": "XM",
-    "version": (1, 1, 0),
+    "version": (1, 1, 1),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Print",
     "description": "3D 打印前处理：按高度缩放、检查修复、切件加插销、掏空、防吸盘检测、排液孔和孔塞、分件导出 STL",
     "category": "Mesh",
+    "doc_url": "https://caoluofei.github.io/xm-tools/",
 }
 
 import bpy
@@ -976,6 +989,15 @@ class XMP_PT_base:
     bl_category = "XM_Print"
 
 
+def xm_credit(lay):
+    """面板底部的署名：免费插件 + 官方下载地址"""
+    col = lay.column(align=True)
+    col.scale_y = 0.8
+    col.enabled = False
+    col.label(text="免费插件 · 作者 XM · GPL-3.0", icon='URL')
+    col.label(text="官方下载：caoluofei.github.io/xm-tools")
+
+
 class XMP_PT_main(XMP_PT_base, bpy.types.Panel):
     bl_idname = "XMP_PT_main"
     bl_label = "XM_Print"
@@ -990,6 +1012,7 @@ class XMP_PT_main(XMP_PT_base, bpy.types.Panel):
         box = lay.box()
         if not obs:
             box.label(text="选中要打印的模型", icon='INFO')
+            xm_credit(lay)
             return
         mn, mx = world_bbox(obs)
         d = mx - mn
@@ -1009,6 +1032,7 @@ class XMP_PT_main(XMP_PT_base, bpy.types.Panel):
         if obs[0].get("xm_plug"):
             col.label(text="这是孔塞，打印后塞回排液孔", icon='MESH_CYLINDER')
         lay.label(text="顺序：缩放 → 检查 → 切件 → 掏空 → 排液孔 → 导出")
+        xm_credit(lay)
 
 
 class XMP_PT_scale(XMP_PT_base, bpy.types.Panel):
