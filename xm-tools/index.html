@@ -26,11 +26,6 @@ a{color:var(--or2)}
 :focus-visible{outline:3px solid var(--gr);outline-offset:3px}
 .px{border:4px solid var(--or);box-shadow:6px 6px 0 var(--shadow);background:var(--panel)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-/* 顶栏铺满整个窗口宽度：logo 贴左、按钮贴右，跟着窗口宽度走 */
-.top .wrap{max-width:none}
-/* 大屏的功能格子列数（放在最后，压过上面的默认规则） */
-@media(min-width:2100px){.wrap{max-width:min(90vw,2240px)}.item{grid-template-columns:minmax(0,1fr) minmax(0,2.1fr)}.feats,.flow{grid-template-columns:repeat(4,minmax(0,1fr))}}
-@media(min-width:1500px) and (max-width:2099px){.feats,.flow{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -127,8 +122,6 @@ a.inv-item:hover,a.inv-item:focus-visible{border-color:var(--or2);background:var
 <style>
 .item{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(20px,3vw,40px);align-items:start}
 @media(max-width:860px){.item{grid-template-columns:minmax(0,1fr)}}
-/* 大屏：内容别只挤在中间。宽度跟着屏幕放大，右边的功能格子自动多排几列 */
-@media(min-width:1500px){.wrap{max-width:min(92vw,1760px)}.item{grid-template-columns:minmax(0,1fr) minmax(0,1.75fr)}}
 
 .card{padding:clamp(18px,2.4vw,28px)}
 .card-head{display:flex;gap:16px;align-items:center}
