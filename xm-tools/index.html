@@ -104,6 +104,54 @@ a.inv-item:hover,a.inv-item:focus-visible{border-color:var(--or2);background:var
   </div>
 </section>
 <div class="stripe" aria-hidden="true"></div>
+<style>
+/* 道具箱：木箱盖 + 六格物品栏。数据来自 TOOLS，空位自动补成上锁格 */
+.chest .box{margin-top:20px;position:relative;width:fit-content;max-width:100%}
+.chest .lid{position:relative;height:38px;border:2px solid var(--or);border-bottom:0;transform-origin:50% 100%;
+  background:linear-gradient(90deg,color-mix(in srgb,var(--ink) 55%,var(--top)) 0 14px,transparent 14px calc(100% - 14px),color-mix(in srgb,var(--ink) 55%,var(--top)) calc(100% - 14px)),
+    repeating-linear-gradient(0deg,color-mix(in srgb,var(--or) 38%,var(--top)) 0 10px,color-mix(in srgb,var(--or) 26%,var(--top)) 10px 12px)}
+.chest .lid::after{content:"";position:absolute;left:50%;bottom:-10px;width:26px;height:22px;transform:translateX(-50%);z-index:2;
+  background:radial-gradient(circle at 50% 38%,var(--top) 0 3px,transparent 3.5px),linear-gradient(var(--top),var(--top)) 50% 70%/2px 7px no-repeat,var(--or2);
+  box-shadow:0 0 0 2px var(--top),0 3px 0 2px var(--shadow)}
+.chest .glow{height:4px;background:var(--or2);box-shadow:0 0 14px 2px var(--or2);opacity:.0;transition:opacity .4s .25s}
+.chest.open .glow{opacity:.8}
+.chest.open .lid{animation:lidPop .55s cubic-bezier(.3,1.6,.5,1)}
+@keyframes lidPop{0%{transform:translateY(0)}40%{transform:translateY(-10px) rotate(-1.2deg)}100%{transform:none}}
+.chest .body{border:2px solid var(--or);border-top:0;background:var(--panel);padding:18px 16px 16px;
+  box-shadow:inset 0 0 0 3px var(--panel),inset 0 0 0 4px color-mix(in srgb,var(--or) 40%,var(--panel)),4px 4px 0 var(--shadow)}
+.slots{display:grid;grid-template-columns:repeat(6,minmax(0,116px));gap:10px}
+@media(max-width:820px){.chest .box{width:auto}.slots{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.cslot{position:relative;aspect-ratio:1;display:grid;place-items:center;align-content:center;gap:6px;text-decoration:none;color:var(--ink);
+  background:var(--top);border:1px solid var(--line);box-shadow:inset 3px 3px 0 color-mix(in srgb,#000 45%,var(--top));
+  opacity:0;transform:scale(.7)}
+.chest.open .cslot{animation:slotIn .32s cubic-bezier(.3,1.5,.5,1) forwards;animation-delay:calc(.25s + var(--i) * .07s)}
+@keyframes slotIn{to{opacity:1;transform:none}}
+.cslot canvas{width:min(56px,60%);height:auto}
+.cslot b{font-family:"Silkscreen",monospace;font-weight:400;font-size:10px;letter-spacing:.5px;color:var(--or2)}
+a.cslot:hover,a.cslot:focus-visible{border-color:var(--or2);outline:none;box-shadow:inset 3px 3px 0 color-mix(in srgb,#000 45%,var(--top)),0 0 0 1px var(--or2)}
+a.cslot::before{content:"▶";position:absolute;left:-11px;top:50%;transform:translateY(-50%);font-size:10px;color:var(--or);visibility:hidden}
+a.cslot:hover::before,a.cslot:focus-visible::before{visibility:visible}
+.cslot.lock{color:var(--line);cursor:not-allowed}
+.cslot.lock .q{font-family:"Silkscreen",monospace;font-size:24px;line-height:1}
+.cslot.lock b{color:var(--line)}
+.ctip{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);z-index:4;width:max-content;max-width:220px;padding:8px 10px;
+  background:var(--top);border:2px solid var(--or2);box-shadow:3px 3px 0 var(--shadow);text-align:left;pointer-events:none;visibility:hidden;opacity:0;transition:opacity .1s}
+.ctip::after{content:"";position:absolute;left:50%;top:100%;transform:translateX(-50%);border:6px solid transparent;border-top-color:var(--or2)}
+.ctip .n{font-family:"Silkscreen",monospace;font-size:12px;color:var(--or)}
+.ctip .d{display:block;font-size:13px;color:var(--ink);margin-top:2px}
+.ctip .m{display:flex;justify-content:space-between;gap:10px;margin-top:6px;font-family:"Silkscreen",monospace;font-size:10px;color:var(--dim)}
+.ctip .m i{font-style:normal;color:var(--btnInk);background:var(--or2);padding:0 5px}
+a.cslot:hover .ctip,a.cslot:focus-visible .ctip{visibility:visible;opacity:1}
+.chest .hint{margin:10px 0 0;font-size:13px;color:var(--dim)}
+</style>
+<section class="band chest" id="chest">
+  <div class="wrap">
+    <h2 class="sec-title"><small>ITEM BOX</small>道具箱</h2>
+    <div class="box"><div class="lid" aria-hidden="true"></div><div class="glow" aria-hidden="true"></div><div class="body"><nav class="slots" id="slots" aria-label="全部道具"></nav></div></div>
+    <p class="hint">点格子看详细介绍。空着的格子留给以后的新道具。</p>
+  </div>
+</section>
+<div class="shelf" aria-hidden="true"></div>
 
 <style>
 .item{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(20px,3vw,40px);align-items:start}
@@ -270,20 +318,6 @@ a.inv-item:hover,a.inv-item:focus-visible{border-color:var(--or2);background:var
   </div>
 </section>
 
-<style>
-.locked{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:20px}
-.slot{aspect-ratio:4/3;display:grid;place-items:center;text-align:center;border:3px dashed var(--line);color:var(--dim);font-family:"DotGothic16",sans-serif;padding:12px}
-.slot .en{font-size:28px;color:var(--line);display:block}
-</style>
-<section class="band" style="background:var(--band)">
-  <div class="wrap">
-    <h2 class="sec-title"><small>COMING SOON</small>还没解锁的道具</h2>
-    <div class="locked">
-      <div class="slot"><div><span class="en">???</span>下一个插件制作中</div></div>
-      <div class="slot"><div><span class="en">???</span>敬请期待</div></div>
-    </div>
-  </div>
-</section>
 
 <style>
 .quote{background:var(--bg)}
@@ -643,11 +677,12 @@ const play={
 let lastBlip=0;
 const sfx=n=>{if(!SFX.on)return;if(n==='blip'){const now=performance.now();if(now-lastBlip<70)return;lastBlip=now;}try{play[n]();}catch(e){}};
 sndBtn.addEventListener('click',()=>{SFX.on=!SFX.on;try{localStorage.setItem('xm_sfx',SFX.on?'on':'off');}catch(e){}showSnd();if(SFX.on)play.select();else{const o=SFX.on;SFX.on=true;play.off();SFX.on=o;}});
-document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&e.target.closest('.btn,.nav a,.logo,.log summary,#snd,#playBtn,.skin,.tet-x,.inv-btn,a.inv-item'))sfx('blip');});
+document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&e.target.closest('.btn,.nav a,.logo,.log summary,#snd,#playBtn,.skin,.tet-x,.inv-btn,a.inv-item,a.cslot'))sfx('blip');});
 document.addEventListener('click',e=>{
   if(e.target.closest('.dlb'))sfx('get');
   else if(e.target.closest('.skin'))sfx('power');
-  else if(e.target.closest('.inv-item.inv-lock'))sfx('off');
+  else if(e.target.closest('.inv-item.inv-lock,.cslot.lock'))sfx('off');
+  else if(e.target.closest('a.cslot'))sfx('select');
   else if(e.target.closest('.inv-btn,a.inv-item'))sfx('select');
   else if(e.target.closest('.nav a,.logo,.log summary'))sfx('select');
 });
@@ -674,10 +709,15 @@ document.querySelectorAll('[data-ic]').forEach(cv=>{const [kind,k]=cv.dataset.ic
 /* 道具栏：左上角菜单。以后加新工具，在 TOOLS 里加一行就行 */
 const TOOLS=[{name:'XM_Studio',ver:'2.10.2',desc:'一键打光渲染',href:'#xm-studio',badge:'STUDIO'},
   {name:'XM_Print',ver:'1.1.0',desc:'3D 打印前处理',href:'#xm-print',badge:'PRINT'}];
-const LOCKED=1;
+const LOCKED=1,CHEST_SLOTS=6;
 const invBtn=document.getElementById('invBtn'),invMenu=document.getElementById('invMenu');
 document.getElementById('invList').innerHTML=TOOLS.map(t=>`<a class="inv-item" href="${t.href}"${t.cur?' aria-current="page"':''}><span class="cur">▶</span><canvas width="48" height="48" data-badge="${t.badge}" aria-hidden="true"></canvas><span><b>${t.name}</b><small>VER ${t.ver} · ${t.desc}</small></span></a>`).join('')
   +Array.from({length:LOCKED},()=>`<div class="inv-item inv-lock" aria-disabled="true"><span class="cur">▶</span><span class="q">?</span><span><b>???</b><small>还没解锁</small></span></div>`).join('');
+document.getElementById('slots').innerHTML=TOOLS.map((t,i)=>`<a class="cslot" href="${t.href}" style="--i:${i}" aria-label="${t.name}，VER ${t.ver}，${t.desc}"><canvas width="48" height="48" data-badge="${t.badge}" aria-hidden="true"></canvas><b>${t.name}</b><span class="ctip" aria-hidden="true"><span class="n">${t.name}</span><span class="d">${t.desc}</span><span class="m">VER ${t.ver}<i>FREE</i></span></span></a>`).join('')
+  +Array.from({length:Math.max(0,CHEST_SLOTS-TOOLS.length)},(_,k)=>`<div class="cslot lock" style="--i:${TOOLS.length+k}" aria-label="还没解锁"><span class="q">?</span><b>LOCKED</b></div>`).join('');
+(()=>{const el=document.getElementById('chest');if(!('IntersectionObserver' in window)){el.classList.add('open');return;}
+  const io=new IntersectionObserver(es=>{if(es[0].isIntersecting){el.classList.add('open');io.disconnect();}},{threshold:.35});io.observe(el);})();
+
 const invSet=open=>{invMenu.hidden=!open;invBtn.setAttribute('aria-expanded',open);if(open)invMenu.querySelector('a.inv-item')?.focus();};
 invBtn.addEventListener('click',()=>invSet(invMenu.hidden));
 invMenu.addEventListener('click',e=>{if(e.target.closest('a.inv-item'))invSet(false);});
