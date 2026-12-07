@@ -13,7 +13,7 @@
 bl_info = {
     "name": "XM_Pixel",
     "author": "XM",
-    "version": (0, 2, 0),
+    "version": (0, 3, 0),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Pixel",
     "description": "把模型渲染成像素画：小分辨率、限定调色板、抖动、描边，可以一次出 4 / 8 个方向的精灵表",
@@ -27,7 +27,7 @@ import os
 import tempfile
 from mathutils import Vector, Matrix
 from bpy.props import (IntProperty, FloatProperty, BoolProperty, EnumProperty,
-                       StringProperty, FloatVectorProperty, PointerProperty)
+                       StringProperty, FloatVectorProperty, PointerProperty, CollectionProperty)
 
 CAM_NAME = "XM_PixelCam"
 IMG_NAME = "XM_Pixel"
@@ -52,7 +52,8 @@ RAMPS = {
 }
 PAL_DESC = {'CLAY': "6 级灰紫，最接近雕刻黏土的感觉", 'GBSOFT': "4 色低饱和灰绿", 'GB': "4 色，经典 Game Boy 绿",
             'PICO8': "16 色，PICO-8 幻想主机", 'EVA': "8 色，黑橙配荧光绿", 'GUMMY': "8 色，粉紫薄荷",
-            'MONO': "只有黑和白", 'AUTO': "从模型自己的颜色里挑（顶点色 / 材质时最好用）"}
+            'MONO': "只有黑和白", 'AUTO': "从模型自己的颜色里挑（顶点色 / 材质时最好用）",
+            'CUSTOM': "自己挑颜色，2～16 个"}
 
 # ---------------------------------------------------------------- 调色板预览图（猴头）
 # 32×32 的猴头亮度图（255 = 透明），打包在插件里，按每个调色板实时上色成预览图
@@ -61,8 +62,17 @@ THUMB_B64 = "///////////////////////////////////////////////////////////////////
 _PREVIEWS = {"coll": None, "items": [], "last": []}
 
 
+def custom_rgb(sc=None):
+    """自定义调色板的颜色（sRGB 0..1）。不到 2 个颜色时先用黏土灰顶着"""
+    sc = sc or bpy.context.scene
+    cols = [tuple(c.color) for c in sc.xm_pixel.custom_colors] if sc and hasattr(sc, "xm_pixel") else []
+    return cols if len(cols) >= 2 else [hex_rgb(h) for h in PALETTES['CLAY'][1]]
+
+
 def ramp_for(key, n_auto=8):
     import numpy as np
+    if key == 'CUSTOM':
+        return np.array(sorted(custom_rgb(), key=lambda c: sum(a * w for a, w in zip(c, LUM))))
     if key == 'AUTO':
         a, b = np.array(hex_rgb("#16131c")), np.array(hex_rgb("#f4efe4"))
         return np.array([a + (b - a) * i / (n_auto - 1) for i in range(n_auto)])
@@ -95,11 +105,28 @@ def thumb_pixels(key, up=3):
     return img.ravel().tolist(), img.shape[1]
 
 
+def refresh_custom_preview(self=None, context=None):
+    coll = _PREVIEWS["coll"]
+    pv = coll.get('CUSTOM') if coll is not None else None
+    if pv is None:
+        return
+    try:
+        pix, size = thumb_pixels('CUSTOM')
+        pv.image_pixels_float = pix
+        pv.icon_pixels_float = pix
+    except Exception:
+        pass
+    for win in bpy.context.window_manager.windows:
+        for area in win.screen.areas:
+            if area.type == 'VIEW_3D':
+                area.tag_redraw()
+
+
 def palette_items(self, context):
     """调色板下拉：每一项带一张猴头预览图"""
     coll = _PREVIEWS["coll"]
     if not _PREVIEWS["items"]:
-        keys = list(PALETTES) + ['AUTO']
+        keys = list(PALETTES) + ['AUTO', 'CUSTOM']
         items = []
         for i, k in enumerate(keys):
             icon = 0
@@ -116,7 +143,7 @@ def palette_items(self, context):
                     except Exception:
                         pv = None
                 icon = pv.icon_id if pv else 0
-            name = PALETTES[k][0] if k in PALETTES else "自动"
+            name = PALETTES[k][0] if k in PALETTES else {"AUTO": "自动", "CUSTOM": "自定义"}[k]
             items.append((k, name, PAL_DESC.get(k, ""), icon, i))
         if all(it[3] for it in items):        # 图标都准备好了才缓存；界面还没起来时下次再试
             _PREVIEWS["items"] = items
@@ -243,7 +270,7 @@ def pixelize(a, p):
         if p.palette == 'AUTO':
             pal = kmeans(small[..., :3][mask], max(2, p.auto_colors))
         else:
-            pal = np.array([hex_rgb(c) for c in PALETTES[p.palette][1]])
+            pal = np.array(custom_rgb() if p.palette == 'CUSTOM' else [hex_rgb(c) for c in PALETTES[p.palette][1]])
         rgb = quantize(small, pal, p.dither)
     if p.outline:
         col = np.array(p.outline_color[:3]) if p.outline_custom else pal[np.argmin(pal @ np.array([0.3, 0.59, 0.11]))]
@@ -456,7 +483,21 @@ def sync_frame(self=None, context=None):
 
 # ---------------------------------------------------------------- 属性
 
+def on_palette(self, context):
+    """第一次选「自定义」时，先放一套黏土灰，直接在上面改"""
+    if self.palette == 'CUSTOM' and len(self.custom_colors) == 0:
+        for h in PALETTES['CLAY'][1]:
+            self.custom_colors.add().color = hex_rgb(h)
+        refresh_custom_preview()
+
+
+class XMPX_Color(bpy.types.PropertyGroup):
+    color: FloatVectorProperty(name="颜色", subtype='COLOR_GAMMA', size=3, min=0.0, max=1.0,
+                               default=(0.5, 0.5, 0.5), update=refresh_custom_preview)
+
+
 class XMPX_Props(bpy.types.PropertyGroup):
+    custom_colors: CollectionProperty(type=XMPX_Color)
     cam_src: EnumProperty(name="相机", default='PIXEL', items=[
         ('PIXEL', "像素相机", "正交相机，没有透视，像素游戏常用；转方向时大小不变"),
         ('SCENE', "当前相机", "直接用场景现在的相机，比如 XM_Studio 摆好的机位（带透视和焦距）")],
@@ -469,7 +510,7 @@ class XMPX_Props(bpy.types.PropertyGroup):
     height: IntProperty(name="高", min=8, max=1024, default=64, description="像素图高多少格", update=auto_frame)
     supersample: IntProperty(name="超采样", min=1, max=8, default=4,
                              description="先按几倍大小渲染再缩小，边缘和细节更稳定")
-    palette: EnumProperty(name="调色板", default=0, items=palette_items)
+    palette: EnumProperty(name="调色板", default=0, items=palette_items, update=lambda self, ctx: on_palette(self, ctx))
     auto_colors: IntProperty(name="颜色数", min=2, max=32, default=8)
     dither: FloatProperty(name="抖动", min=0.0, max=1.0, default=0.5, subtype='FACTOR',
                           description="颜色交界处用棋盘格过渡，老游戏机的做法")
@@ -652,6 +693,56 @@ class XMPX_OT_size(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class XMPX_OT_color_add(bpy.types.Operator):
+    """加一个颜色"""
+    bl_idname = "xmpx.color_add"
+    bl_label = "加颜色"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        cols = context.scene.xm_pixel.custom_colors
+        if len(cols) >= 16:
+            self.report({'WARNING'}, "最多 16 个颜色")
+            return {'CANCELLED'}
+        c = cols.add()
+        c.color = cols[-2].color if len(cols) > 1 else (0.5, 0.5, 0.5)
+        refresh_custom_preview()
+        return {'FINISHED'}
+
+
+class XMPX_OT_color_remove(bpy.types.Operator):
+    """删掉这个颜色"""
+    bl_idname = "xmpx.color_remove"
+    bl_label = "删掉颜色"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    index: IntProperty()
+
+    def execute(self, context):
+        cols = context.scene.xm_pixel.custom_colors
+        if 0 <= self.index < len(cols):
+            cols.remove(self.index)
+        refresh_custom_preview()
+        return {'FINISHED'}
+
+
+class XMPX_OT_custom_from(bpy.types.Operator):
+    """把一个现成的调色板复制过来，在它的基础上改"""
+    bl_idname = "xmpx.custom_from"
+    bl_label = "从调色板复制"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    key: EnumProperty(name="调色板", items=[(k, v[0], "") for k, v in PALETTES.items()])
+
+    def execute(self, context):
+        cols = context.scene.xm_pixel.custom_colors
+        cols.clear()
+        for h in PALETTES[self.key][1]:
+            cols.add().color = hex_rgb(h)
+        refresh_custom_preview()
+        return {'FINISHED'}
+
+
 class XMPX_OT_open(bpy.types.Operator):
     """打开输出文件夹"""
     bl_idname = "xmpx.open"
@@ -725,6 +816,18 @@ class XMPX_PT_main(bpy.types.Panel):
         box.template_icon_view(p, "palette", show_labels=True, scale=5.0, scale_popup=4.0)
         if p.palette == 'AUTO':
             box.prop(p, "auto_colors")
+        elif p.palette == 'CUSTOM':
+            cols = p.custom_colors
+            if len(cols) < 2:
+                box.label(text="先从一个调色板复制，或者加 2 个以上颜色", icon='INFO')
+            grid = box.grid_flow(row_major=True, columns=4, even_columns=True, align=True)
+            for i, c in enumerate(cols):
+                cell = grid.row(align=True)
+                cell.prop(c, "color", text="")
+                cell.operator("xmpx.color_remove", text="", icon='X', emboss=False).index = i
+            row = box.row(align=True)
+            row.operator("xmpx.color_add", icon='ADD')
+            row.operator_menu_enum("xmpx.custom_from", "key", text="从调色板复制", icon='DUPLICATE')
         else:
             box.label(text="%s · %d 色" % (PALETTES[p.palette][0], len(PALETTES[p.palette][1])), icon='INFO')
         box.prop(p, "dither", slider=True)
@@ -761,7 +864,8 @@ class XMPX_PT_main(bpy.types.Panel):
         col.label(text="官方下载：caoluofei.github.io/xm-tools")
 
 
-classes = (XMPX_Props, XMPX_OT_camera, XMPX_OT_size, XMPX_OT_render, XMPX_OT_open, XMPX_PT_main)
+classes = (XMPX_Color, XMPX_Props, XMPX_OT_camera, XMPX_OT_size, XMPX_OT_color_add, XMPX_OT_color_remove,
+           XMPX_OT_custom_from, XMPX_OT_render, XMPX_OT_open, XMPX_PT_main)
 
 
 def register():
