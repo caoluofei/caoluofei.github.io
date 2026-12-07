@@ -41,11 +41,33 @@ a{color:var(--or2)}
 .snd{font:inherit;font-family:"DotGothic16",sans-serif;min-height:44px;padding:8px 12px;margin-left:6px;background:var(--top);color:var(--gr);border:2px solid var(--gr);cursor:pointer}
 .snd[aria-pressed=false]{color:var(--dim);border-color:var(--line)}
 @media(max-width:600px){.top .wrap{gap:6px 10px}.snd{order:2;margin-left:auto}.nav{order:3;width:100%;margin-left:0;justify-content:space-between}.nav a{padding:8px 6px}}
+.inv{position:relative}
+.inv-btn{font:inherit;font-family:"DotGothic16",sans-serif;min-height:44px;padding:8px 12px;background:var(--or);color:var(--btnInk);border:2px solid var(--top);box-shadow:3px 3px 0 var(--shadow);cursor:pointer;white-space:nowrap}
+.inv-btn[aria-expanded=true]{transform:translate(3px,3px);box-shadow:none}
+.inv-menu{position:absolute;top:calc(100% + 12px);left:0;width:min(300px,88vw);background:var(--panel);border:4px solid var(--or);box-shadow:6px 6px 0 var(--shadow);padding:8px;z-index:10}
+.inv-menu[hidden]{display:none}
+@media(max-width:600px){.inv{position:static}.inv-menu{left:max(5vw,16px);right:max(5vw,16px);width:auto;top:calc(100% + 6px)}}
+.inv-title{font-size:12px;color:var(--gr);padding:2px 8px 8px;border-bottom:2px solid var(--line);margin-bottom:6px}
+.inv-item{font:inherit;font-family:"DotGothic16",sans-serif;font-size:16px;display:grid;grid-template-columns:14px 36px minmax(0,1fr);gap:8px;align-items:center;padding:8px;min-height:54px;text-decoration:none;color:var(--ink);border:2px solid transparent;width:100%;background:none;text-align:left}
+.inv-item b{font-family:"Silkscreen",monospace;font-weight:400;display:block;line-height:1.2}
+.inv-item small{display:block;font-size:12px;color:var(--dim)}
+.inv-item .cur{color:var(--or);visibility:hidden}.inv-item[aria-current=page] .cur{visibility:visible}
+a.inv-item:hover,a.inv-item:focus-visible{border-color:var(--or2);background:var(--top);outline:none}
+.inv-item canvas{width:36px;height:36px}
+.inv-item.inv-lock{color:var(--dim);cursor:not-allowed}
+.inv-item .q{width:36px;height:36px;display:grid;place-items:center;border:2px dashed var(--line);font-family:"Silkscreen",monospace;color:var(--line)}
 .stripe{height:12px;background:repeating-linear-gradient(-45deg,var(--or) 0 10px,var(--top) 10px 20px)}
 </style>
 <header class="top">
   <div class="wrap">
     <a class="logo en" href="#top"><canvas id="logo" width="48" height="48" aria-hidden="true"></canvas>XM_TOOLS</a>
+    <div class="inv">
+      <button class="inv-btn" id="invBtn" type="button" aria-expanded="false" aria-controls="invMenu">道具 ▼</button>
+      <div class="inv-menu" id="invMenu" hidden>
+        <div class="inv-title en">INVENTORY</div>
+        <nav id="invList" aria-label="工具列表"></nav>
+      </div>
+    </div>
     <nav class="nav" aria-label="页面导航">
       <a href="#xm-studio">XM_Studio</a><a href="#install">安装</a><a href="#log">更新日志</a>
     </nav>
@@ -377,10 +399,12 @@ const play={
 let lastBlip=0;
 const sfx=n=>{if(!SFX.on)return;if(n==='blip'){const now=performance.now();if(now-lastBlip<70)return;lastBlip=now;}try{play[n]();}catch(e){}};
 sndBtn.addEventListener('click',()=>{SFX.on=!SFX.on;try{localStorage.setItem('xm_sfx',SFX.on?'on':'off');}catch(e){}showSnd();if(SFX.on)play.select();else{const o=SFX.on;SFX.on=true;play.off();SFX.on=o;}});
-document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&e.target.closest('.btn,.nav a,.logo,.log summary,#snd,#playBtn,.skin,.tet-x'))sfx('blip');});
+document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&e.target.closest('.btn,.nav a,.logo,.log summary,#snd,#playBtn,.skin,.tet-x,.inv-btn,a.inv-item'))sfx('blip');});
 document.addEventListener('click',e=>{
   if(e.target.closest('#dl'))sfx('coin');
   else if(e.target.closest('.skin'))sfx('power');
+  else if(e.target.closest('.inv-item.inv-lock'))sfx('off');
+  else if(e.target.closest('.inv-btn,a.inv-item'))sfx('select');
   else if(e.target.closest('.nav a,.logo,.log summary'))sfx('select');
 });
 
@@ -402,6 +426,18 @@ const FEATS=[
 ];
 document.getElementById('feats').innerHTML=FEATS.map(([ic,t,d],i)=>`<div class="feat"><canvas width="16" height="16" data-ic="${ic}" aria-hidden="true"></canvas><div><h3>${t}</h3><p>${d}</p></div></div>`).join('');
 document.querySelectorAll('[data-ic]').forEach(cv=>{const [kind,k]=cv.dataset.ic.split(':');if(kind==='ball')blit(cv.getContext('2d'),sphere(k,hx('#000000')),0,0);});
+
+/* 道具栏：左上角菜单。以后加新工具，在 TOOLS 里加一行就行 */
+const TOOLS=[{name:'XM_Studio',ver:'2.10.2',desc:'Blender 一键打光渲染',href:'#xm-studio',cur:true}];
+const LOCKED=2;
+const invBtn=document.getElementById('invBtn'),invMenu=document.getElementById('invMenu');
+document.getElementById('invList').innerHTML=TOOLS.map(t=>`<a class="inv-item" href="${t.href}"${t.cur?' aria-current="page"':''}><span class="cur">▶</span><canvas width="48" height="48" data-badge aria-hidden="true"></canvas><span><b>${t.name}</b><small>VER ${t.ver} · ${t.desc}</small></span></a>`).join('')
+  +Array.from({length:LOCKED},()=>`<div class="inv-item inv-lock" aria-disabled="true"><span class="cur">▶</span><span class="q">?</span><span><b>???</b><small>还没解锁</small></span></div>`).join('');
+const invSet=open=>{invMenu.hidden=!open;invBtn.setAttribute('aria-expanded',open);if(open)invMenu.querySelector('a.inv-item')?.focus();};
+invBtn.addEventListener('click',()=>invSet(invMenu.hidden));
+invMenu.addEventListener('click',e=>{if(e.target.closest('a.inv-item'))invSet(false);});
+document.addEventListener('click',e=>{if(!invMenu.hidden&&!e.target.closest('.inv'))invSet(false);});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!invMenu.hidden){invSet(false);invBtn.focus();}});
 
 /* 界面风格：点一下，整个网站换成那套配色，像素标题、徽章、图标一起重画 */
 const BLEN={bg:'#232323',s1:'#4772b3',s2:'#232323',text:'#71a8ff',shadow:'#1c3358',sub:'#ffa028'};
@@ -425,6 +461,7 @@ function applySkin(k){
   for(const [n,v] of Object.entries(S.v))root.style.setProperty('--'+n,v);
   badge(document.getElementById('logo'),S.badge);
   badge(document.getElementById('badge'),S.badge);
+  document.querySelectorAll('[data-badge]').forEach(cv=>{cv.getContext('2d').clearRect(0,0,48,48);badge(cv,S.badge);});
   heroLogo(document.getElementById('heroLogo'),'XM_TOOLS',S);
   document.querySelectorAll('[data-ic^="head:"]').forEach(cv=>headIcon(cv,cv.dataset.ic.split(':')[1],S.v.or,S.v.shadow));
   document.querySelectorAll('.skin').forEach(b=>b.setAttribute('aria-pressed',b.dataset.skin===k));
