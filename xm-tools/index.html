@@ -127,7 +127,6 @@ a{color:var(--or2)}
       </div>
       <div class="btns">
         <a class="btn" id="dl" href="xm_studio.py" download="xm_studio.py" style="text-decoration:none;display:inline-flex;align-items:center">下载 xm_studio.py</a>
-        <button class="btn ghost" id="cp" type="button">复制代码</button>
       </div>
       <p class="note" id="dlNote">如果浏览器直接打开了代码而没有下载：右键按钮 › 链接另存为，存成 xm_studio.py。</p>
       <div class="skins">
@@ -340,11 +339,7 @@ document.getElementById('logList').innerHTML=LOG.map(([v,t,items],i)=>`<details$
 const note=document.getElementById('dlNote');
 const say=(t,cls)=>{note.textContent=t;note.className='note'+(cls?' '+cls:'');};
 document.getElementById('dl').addEventListener('click',()=>say('开始下载了，放进 Blender 的 addons 文件夹就能用。','ok'));
-const getSrc=async()=>{const r=await fetch('xm_studio.py',{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.text();};
-document.getElementById('cp').addEventListener('click',async()=>{
-  try{await navigator.clipboard.writeText(await getSrc());say('代码已复制。粘贴到文本编辑器里，存成 xm_studio.py。','ok');}
-  catch(e){say('复制失败了，换个浏览器试试。','err');}
-});
+
 }
 </script>
 </body>
