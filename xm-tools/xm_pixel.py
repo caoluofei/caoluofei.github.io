@@ -13,7 +13,7 @@
 bl_info = {
     "name": "XM_Pixel",
     "author": "XM",
-    "version": (0, 5, 0),
+    "version": (0, 6, 0),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Pixel",
     "description": "把模型渲染成像素画：小分辨率、限定调色板、抖动、描边，可以一次出 4 / 8 个方向的精灵表，也能出定格动画 GIF",
@@ -681,9 +681,7 @@ class XMPX_Props(bpy.types.PropertyGroup):
     mode: EnumProperty(name="出什么", default='STILL', items=[
         ('STILL', "单张图", "当前这一帧，出一张像素图", 'IMAGE_DATA', 0),
         ('ANIM', "动画", "挑几个姿势，出会动的 GIF", 'RENDER_ANIMATION', 1)])
-    more_size: BoolProperty(name="更多", default=False)
-    more_color: BoolProperty(name="更多", default=False)
-    more_out: BoolProperty(name="保存设置", default=False)
+
     preview_scale: IntProperty(name="放大预览", min=1, max=32, default=8,
                                description="另存一张放大的 PNG，方便直接发图（像素保持方块）")
     out_dir: StringProperty(name="输出文件夹", subtype='DIR_PATH', default="//xm_pixel/")
@@ -1088,161 +1086,261 @@ class XMPX_OT_anim(bpy.types.Operator):
 
 # ---------------------------------------------------------------- 面板
 
-class XMPX_PT_main(bpy.types.Panel):
+def _split(layout):
+    layout.use_property_split = True
+    layout.use_property_decorate = False
+    return layout
+
+
+def xm_credit(lay):
+    """面板底部的署名：免费插件 + 官方下载地址（跟 XM_Studio 一样）"""
+    col = lay.column(align=True)
+    col.scale_y = 0.8
+    col.enabled = False
+    col.label(text="免费插件 · 作者 XM · GPL-3.0", icon='URL')
+    col.label(text="官方下载：caoluofei.github.io/xm-tools")
+
+
+def palette_name(p):
+    if p.palette == 'AUTO':
+        return "自动 %d 色" % p.auto_colors
+    if p.palette == 'CUSTOM':
+        return "自定义 %d 色" % len(p.custom_colors)
+    return "%s %d 色" % (PALETTES[p.palette][0], len(PALETTES[p.palette][1]))
+
+
+class XMPX_PT_base:
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
     bl_category = "XM_Pixel"
+
+
+class XMPX_PT_main(XMPX_PT_base, bpy.types.Panel):
+    bl_idname = "XMPX_PT_main"
     bl_label = "XM_Pixel"
+    bl_order = 0
+
+    def draw_header(self, context):
+        self.layout.label(icon='TEXTURE')
 
     def draw(self, context):
         p = context.scene.xm_pixel
         lay = self.layout
-        lay.use_property_split = True
-        lay.use_property_decorate = False
-
-        # ① 相机 ------------------------------------------------
-        box = lay.box()
-        box.label(text="① 相机：从哪儿看", icon='CAMERA_DATA')
-        box.row().prop(p, "cam_src", expand=True)
-        if p.cam_src == 'PIXEL':
-            box.row().prop(p, "view", expand=True)
-            row = box.row()
-            row.prop(p, "auto_frame")
-            if not p.auto_frame:
-                row.operator("xmpx.camera", icon='VIEW_CAMERA')
-        else:
-            cam = context.scene.camera
-            box.label(text=("用：" + cam.name) if cam else "场景里还没有相机", icon='CHECKMARK' if cam else 'ERROR')
-        box.row().prop(p, "directions", expand=True)
-
-        # ② 尺寸 ------------------------------------------------
         box = lay.box()
         ow, oh = out_size(context.scene)
-        box.label(text="② 尺寸：%d × %d 格" % (ow, oh), icon='TEXTURE')
-        row = box.row(align=True)
+        if p.cam_src == 'PIXEL':
+            cam = next((n for k, n, _ in VIEWS if k == p.view), "")
+        else:
+            cam = context.scene.camera.name if context.scene.camera else "没有相机"
+        box.label(text="%s · %d×%d · %s" % (cam, ow, oh, palette_name(p)), icon='CHECKMARK')
+        xm_credit(lay)
+
+
+class XMPX_PT_camera(XMPX_PT_base, bpy.types.Panel):
+    bl_label = "相机"
+    bl_order = 1
+
+    def draw_header(self, context):
+        self.layout.label(icon='CAMERA_DATA')
+
+    def draw(self, context):
+        p = context.scene.xm_pixel
+        lay = self.layout
+        lay.row().prop(p, "cam_src", expand=True)
+        if p.cam_src == 'PIXEL':
+            grid = lay.grid_flow(row_major=True, columns=4, even_columns=True, align=True)
+            grid.scale_y = 1.2
+            for k, n, _ in VIEWS:
+                grid.prop_enum(p, "view", k, text=n)
+        else:
+            cam = context.scene.camera
+            lay.label(text=("用：" + cam.name) if cam else "场景里还没有相机", icon='CHECKMARK' if cam else 'ERROR')
+        col = _split(lay.column())
+        col.row().prop(p, "directions", expand=True)
+        if p.cam_src == 'PIXEL':
+            col.prop(p, "auto_frame")
+            if not p.auto_frame:
+                lay.operator("xmpx.camera", icon='VIEW_CAMERA')
+
+
+class XMPX_PT_size(XMPX_PT_base, bpy.types.Panel):
+    bl_label = "尺寸"
+    bl_order = 2
+
+    def draw_header(self, context):
+        self.layout.label(icon='MESH_GRID')
+
+    def draw(self, context):
+        p = context.scene.xm_pixel
+        lay = self.layout
+        grid = lay.grid_flow(row_major=True, columns=5, even_columns=True, align=True)
+        grid.scale_y = 1.2
         for n in SIZE_SQUARE:
-            op = row.operator("xmpx.size", text=str(n), depress=(p.width == n and (p.cam_src == 'SCENE' or p.height == n)))
+            op = grid.operator("xmpx.size", text=str(n), depress=(p.width == n and (p.cam_src == 'SCENE' or p.height == n)))
             op.w, op.h = n, n
         if p.cam_src == 'PIXEL':
-            row = box.row(align=True)
+            grid = lay.grid_flow(row_major=True, columns=3, even_columns=True, align=True)
+            grid.scale_y = 1.2
             for name, w, h, _ in SIZE_OTHER:
-                op = row.operator("xmpx.size", text="%s %d×%d" % (name, w, h), depress=(p.width, p.height) == (w, h))
+                op = grid.operator("xmpx.size", text="%s %d×%d" % (name, w, h), depress=(p.width, p.height) == (w, h))
                 op.w, op.h = w, h
-        if _fold(box, p, "more_size", "自己填尺寸 / 边缘"):
-            col = box.column()
-            row = col.row(align=True)
-            row.prop(p, "width")
-            if p.cam_src == 'SCENE':
-                row.label(text="高 %d（跟相机框）" % oh)
-            else:
-                row.prop(p, "height")
-            col.prop(p, "supersample")
-            col.prop(p, "alpha_cut")
+        col = _split(lay.column(align=True))
+        col.prop(p, "width")
+        if p.cam_src == 'SCENE':
+            col.label(text="高 %d（跟相机框）" % out_size(context.scene)[1])
+        else:
+            col.prop(p, "height")
 
-        # ③ 颜色 ------------------------------------------------
-        box = lay.box()
-        box.label(text="③ 颜色：用哪套调色板", icon='COLOR')
-        icons = lambda: box.template_icon_view(p, "palette", show_labels=True, scale=5.0, scale_popup=4.0)
+
+class XMPX_PT_size_more(XMPX_PT_base, bpy.types.Panel):
+    bl_parent_id = "XMPX_PT_size"
+    bl_label = "边缘"
+    bl_options = {'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        p = context.scene.xm_pixel
+        col = _split(self.layout.column(align=True))
+        col.prop(p, "supersample")
+        col.prop(p, "alpha_cut")
+
+
+class XMPX_PT_color(XMPX_PT_base, bpy.types.Panel):
+    bl_label = "颜色"
+    bl_order = 3
+
+    def draw_header(self, context):
+        self.layout.label(icon='COLOR')
+
+    def draw(self, context):
+        p = context.scene.xm_pixel
+        lay = self.layout
+        icons = lambda: lay.template_icon_view(p, "palette", show_labels=True, scale=5.0, scale_popup=4.0)
         if p.palette != 'CUSTOM':
             icons()
         if p.palette == 'AUTO':
-            box.prop(p, "auto_colors")
+            _split(lay.column()).prop(p, "auto_colors")
         elif p.palette == 'CUSTOM':
             cols = p.custom_colors
             if len(cols) < 2:
-                box.label(text="先从一个调色板复制，或者加 2 个以上颜色", icon='INFO')
-            grid = box.grid_flow(row_major=True, columns=4, even_columns=True, align=True)
+                lay.label(text="先从一个调色板复制，或者加 2 个以上颜色", icon='INFO')
+            grid = lay.grid_flow(row_major=True, columns=4, even_columns=True, align=True)
             for i, c in enumerate(cols):
                 cell = grid.row(align=True)
                 cell.prop(c, "color", text="")
                 cell.operator("xmpx.color_remove", text="", icon='X', emboss=False).index = i
-            row = box.row(align=True)
+            row = lay.row(align=True)
             row.operator("xmpx.color_add", icon='ADD')
             row.operator_menu_enum("xmpx.custom_from", "key", text="从调色板复制", icon='DUPLICATE')
             icons()   # 自定义时预览图放在颜色下面：取色弹窗往上开，不会挡住
         else:
-            box.label(text="%s · %d 色" % (PALETTES[p.palette][0], len(PALETTES[p.palette][1])), icon='INFO')
-        box.prop(p, "outline")
-        if _fold(box, p, "more_color", "抖动 / 对比度 / 光影"):
-            col = box.column()
-            col.prop(p, "dither", slider=True)
-            col.prop(p, "contrast", slider=True)
-            if p.outline:
-                col.prop(p, "outline_custom")
-                if p.outline_custom:
-                    col.prop(p, "outline_color")
-            col.separator()
-            col.row().prop(p, "engine", expand=True)
-            if p.engine == 'FAST':
-                col.row().prop(p, "color_src", expand=True)
-                row = col.row()
-                row.prop(p, "cavity")
-                row.prop(p, "shadow")
+            lay.label(text=palette_name(p), icon='INFO')
+        col = _split(lay.column(align=True))
+        col.prop(p, "dither", slider=True)
+        col.prop(p, "contrast", slider=True)
 
-        # ④ 出图 ------------------------------------------------
-        box = lay.box()
-        box.label(text="④ 出图", icon='RENDER_STILL')
-        box.row().prop(p, "mode", expand=True)
+
+class XMPX_PT_outline(XMPX_PT_base, bpy.types.Panel):
+    bl_parent_id = "XMPX_PT_color"
+    bl_label = "描边"
+    bl_options = {'DEFAULT_CLOSED'}
+
+    def draw_header(self, context):
+        self.layout.prop(context.scene.xm_pixel, "outline", text="")
+
+    def draw(self, context):
+        p = context.scene.xm_pixel
+        col = _split(self.layout.column())
+        col.active = p.outline
+        col.prop(p, "outline_custom")
+        sub = col.column()
+        sub.active = p.outline_custom
+        sub.prop(p, "outline_color")
+
+
+class XMPX_PT_shade(XMPX_PT_base, bpy.types.Panel):
+    bl_parent_id = "XMPX_PT_color"
+    bl_label = "光影"
+    bl_options = {'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        p = context.scene.xm_pixel
+        lay = self.layout
+        lay.row().prop(p, "engine", expand=True)
+        if p.engine == 'FAST':
+            lay.row().prop(p, "color_src", expand=True)
+            row = lay.row()
+            row.prop(p, "cavity")
+            row.prop(p, "shadow")
+        else:
+            lay.label(text="用场景的灯光和渲染设置", icon='INFO')
+
+
+class XMPX_PT_output(XMPX_PT_base, bpy.types.Panel):
+    bl_idname = "XMPX_PT_output"
+    bl_label = "输出"
+    bl_order = 4
+
+    def draw_header(self, context):
+        self.layout.label(icon='RENDER_STILL')
+
+    def draw(self, context):
+        p = context.scene.xm_pixel
+        lay = self.layout
+        row = lay.row()
+        row.scale_y = 1.2
+        row.prop(p, "mode", expand=True)
         n_dir = int(p.directions)
         if p.mode == 'ANIM':
-            col = box.column()
-            col.label(text="在时间轴上挑几个姿势：", icon='INFO')
-            row = col.row(align=True)
+            row = lay.row(align=True)
             row.operator("xmpx.pose_add", icon='ADD')
             row.operator("xmpx.pose_keys", icon='KEYFRAME_HLT')
-            col.template_list("XMPX_UL_poses", "", p, "poses", p, "pose_index", rows=3)
+            lay.template_list("XMPX_UL_poses", "", p, "poses", p, "pose_index", rows=3)
             n = len(p.poses)
-            row = col.row()
+            row = lay.row()
             row.label(text="%d 张 · 播一遍 %.1f 秒" % (n, n / max(1, p.anim_fps)))
-            row.operator("xmpx.pose_clear", text="", icon='TRASH')
-            col.prop(p, "anim_fps", text="每秒几张")
+            row.operator("xmpx.pose_clear", text="", icon='TRASH', emboss=False)
+            _split(lay.column()).prop(p, "anim_fps", text="每秒几张")
             if n_dir == 1:
                 what = "1 个 GIF（%d 张）+ 1 张精灵表" % n
             else:
-                what = "%d 个 GIF（每个方向一个）+ 1 张精灵表（%d 行 × %d 张）" % (n_dir, n_dir, n)
+                what = "%d 个 GIF（每个方向一个）+ 精灵表 %d 行 × %d 张" % (n_dir, n_dir, n)
         else:
             n = 1
             what = "1 张像素图" if n_dir == 1 else "1 张精灵表（%d 个方向排一排）" % n_dir
-        tip = box.row()
+        tip = lay.row()
         tip.alert = p.mode == 'ANIM' and n_dir > 1
         tip.label(text="会出：" + what, icon='FILE_IMAGE')
-
-        r = box.row()
-        r.scale_y = 1.6
+        row = lay.row()
+        row.scale_y = 1.6
         if p.mode == 'ANIM':
-            r.enabled = n >= 2
-            r.operator("xmpx.anim", text="生成动画" if n >= 2 else "先挑 2 个以上姿势", icon='RENDER_ANIMATION')
+            row.enabled = n >= 2
+            row.operator("xmpx.anim", text="生成动画" if n >= 2 else "先挑 2 个以上姿势", icon='RENDER_ANIMATION')
         else:
-            r.operator("xmpx.render", icon='RENDER_RESULT')
-        row = box.row(align=True)
-        row.operator("xmpx.open", icon='FILE_FOLDER')
-        if _fold(box, p, "more_out", "保存设置"):
-            col = box.column()
-            col.prop(p, "out_dir", text="文件夹")
-            col.prop(p, "prefix")
-            col.prop(p, "preview_scale")
-
-        col = lay.column(align=True)
-        col.scale_y = 0.8
-        col.enabled = False
-        col.label(text="免费插件 · 作者 XM · GPL-3.0", icon='URL')
-        col.label(text="官方下载：caoluofei.github.io/xm-tools")
+            row.operator("xmpx.render", icon='RENDER_RESULT')
+        lay.operator("xmpx.open", icon='FILE_FOLDER')
 
 
-def _fold(layout, p, prop, text):
-    """可以点开收起的小标题，不常用的设置放里面"""
-    open_ = getattr(p, prop)
-    row = layout.row()
-    row.use_property_split = False
-    row.alignment = 'LEFT'
-    row.prop(p, prop, text=text, emboss=False, icon='DOWNARROW_HLT' if open_ else 'RIGHTARROW')
-    return open_
+class XMPX_PT_save(XMPX_PT_base, bpy.types.Panel):
+    bl_parent_id = "XMPX_PT_output"
+    bl_label = "保存位置"
+    bl_options = {'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        p = context.scene.xm_pixel
+        col = _split(self.layout.column(align=True))
+        col.prop(p, "out_dir", text="文件夹")
+        col.prop(p, "prefix", text="文件名")
+        col.prop(p, "preview_scale")
+
+
+PANELS = (XMPX_PT_main, XMPX_PT_camera, XMPX_PT_size, XMPX_PT_size_more, XMPX_PT_color,
+          XMPX_PT_outline, XMPX_PT_shade, XMPX_PT_output, XMPX_PT_save)
 
 
 classes = (XMPX_Pose, XMPX_Color, XMPX_Props, XMPX_OT_camera, XMPX_OT_size, XMPX_OT_color_add, XMPX_OT_color_remove,
            XMPX_OT_custom_from, XMPX_OT_render, XMPX_OT_open, XMPX_OT_pose_add, XMPX_OT_pose_keys,
            XMPX_OT_pose_remove, XMPX_OT_pose_clear, XMPX_OT_pose_jump, XMPX_UL_poses,
-           XMPX_OT_anim, XMPX_PT_main)
+           XMPX_OT_anim) + PANELS
 
 
 def register():
