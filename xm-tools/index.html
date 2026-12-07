@@ -294,7 +294,7 @@ const play={
 let lastBlip=0;
 const sfx=n=>{if(!SFX.on)return;if(n==='blip'){const now=performance.now();if(now-lastBlip<70)return;lastBlip=now;}try{play[n]();}catch(e){}};
 sndBtn.addEventListener('click',()=>{SFX.on=!SFX.on;try{localStorage.setItem('xm_sfx',SFX.on?'on':'off');}catch(e){}showSnd();if(SFX.on)play.select();else{const o=SFX.on;SFX.on=true;play.off();SFX.on=o;}});
-document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&e.target.closest('.btn,.nav a,.logo,.log summary,.feat,.skin'))sfx('blip');});
+document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&e.target.closest('.btn,.nav a,.logo,.log summary,#snd,#heroLogo'))sfx('blip');});
 document.addEventListener('click',e=>{
   if(e.target.closest('#dl'))sfx('coin');
   else if(e.target.closest('#heroLogo'))sfx('power');
