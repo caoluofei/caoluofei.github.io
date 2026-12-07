@@ -13,7 +13,7 @@
 bl_info = {
     "name": "XM_Print",
     "author": "XM",
-    "version": (1, 4, 0),
+    "version": (1, 4, 1),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Print",
     "description": "3D 打印前处理：按高度缩放、检查修复、掏空、防吸盘检测、排液孔和孔塞、分件导出 STL",
@@ -808,7 +808,8 @@ PREVIEW = {"key": None, "jobs": [], "dirty": True, "handle": None}
 def _preview_jobs(context):
     p = context.scene.xmp
     where = p.drain_where
-    obs = drain_targets(context, where)
+    # 只给已经掏空过的模型画预览：没掏空的雕刻（比如几块重叠的壳）不该冒出一堆孔
+    obs = [o for o in drain_targets(context, where) if o.get("xm_hollow")]
     cur = context.scene.cursor.location
     key = (where, tuple(o.name for o in obs), p.drain_d, p.wall,
            tuple(round(c, 3) for c in cur) if where == 'CURSOR' else None)
@@ -1075,9 +1076,13 @@ class XMP_PT_hollow(XMP_PT_base, bpy.types.Panel):
         lay.row().prop(p, "drain_where", expand=True)
         row = lay.row(align=True)
         row.prop(p, "drain_preview", text="预览孔位", icon='HIDE_OFF' if p.drain_preview else 'HIDE_ON', toggle=True)
-        if p.drain_preview and PREVIEW["key"] is not None and not PREVIEW["dirty"]:
-            n = len(PREVIEW["jobs"])
-            row.label(text="橙色线框：%d 个孔" % n if n else ("没有封闭空腔" if p.drain_where == 'AUTO' else "找不到表面"))
+        if p.drain_preview:
+            hollowed = [o for o in drain_targets(context, p.drain_where) if o.get("xm_hollow")]
+            if not hollowed:
+                row.label(text="掏空以后才显示")
+            elif PREVIEW["key"] is not None and not PREVIEW["dirty"]:
+                n = len(PREVIEW["jobs"])
+                row.label(text="橙色线框：%d 个孔" % n if n else ("没有封闭空腔" if p.drain_where == 'AUTO' else "找不到表面"))
         r = lay.row()
         r.scale_y = 1.3
         r.operator("xmp.drain", text="打孔", icon='MOD_BOOLEAN')
