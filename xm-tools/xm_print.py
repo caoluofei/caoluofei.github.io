@@ -13,7 +13,7 @@
 bl_info = {
     "name": "XM_Print",
     "author": "XM",
-    "version": (1, 1, 1),
+    "version": (1, 2, 0),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Print",
     "description": "3D 打印前处理：按高度缩放、检查修复、切件加插销、掏空、防吸盘检测、排液孔和孔塞、分件导出 STL",
@@ -602,8 +602,49 @@ class XMP_OT_check(bpy.types.Operator):
         return {'FINISHED'}
 
 
+CHK_ATTR = "XM_Check"
+CHK_BASE = (0.72, 0.72, 0.72, 1.0)
+CHK_PURPLE = (0.62, 0.12, 0.95, 1.0)
+CHK_PURPLE_SOFT = (0.70, 0.48, 0.85, 1.0)
+
+
+def _views(context):
+    for area in context.screen.areas if context.screen else []:
+        if area.type == 'VIEW_3D':
+            for sp in area.spaces:
+                if sp.type == 'VIEW_3D':
+                    yield sp
+
+
+def paint_check(context, ob, cols):
+    """把每个顶点的颜色写进 XM_Check 顶点色，并让视图用顶点色显示"""
+    me = ob.data
+    prev = me.color_attributes.active_color.name if me.color_attributes.active_color else ""
+    if "xm_prev_col" not in ob:
+        ob["xm_prev_col"] = prev if prev != CHK_ATTR else ""
+    att = me.color_attributes.get(CHK_ATTR)
+    if att is None or att.domain != 'POINT' or att.data_type != 'FLOAT_COLOR':
+        if att is not None:
+            me.color_attributes.remove(att)
+        att = me.color_attributes.new(CHK_ATTR, 'FLOAT_COLOR', 'POINT')
+    flat = [c for col in cols for c in col]
+    att.data.foreach_set("color", flat)
+    me.color_attributes.active_color = att
+    me.update()
+    for sp in _views(context):
+        if "xm_prev_shading" not in ob:
+            ob["xm_prev_shading"] = sp.shading.type + "|" + sp.shading.color_type
+        sp.shading.type = 'SOLID'
+        for ct in ('VERTEX', 'ATTRIBUTE'):     # 4.x/5.x 叫 VERTEX，老版本叫 ATTRIBUTE
+            try:
+                sp.shading.color_type = ct
+                break
+            except TypeError:
+                pass
+
+
 class XMP_OT_show(bpy.types.Operator):
-    """在编辑模式里把有问题的地方选出来"""
+    """用顶点色标出有问题的地方：破面是紫色，太薄从黄到红，越薄越红"""
     bl_idname = "xmp.show"
     bl_label = "显示问题"
     bl_options = {'REGISTER', 'UNDO'}
@@ -617,16 +658,88 @@ class XMP_OT_show(bpy.types.Operator):
             return {'CANCELLED'}
         if context.mode != 'OBJECT':
             bpy.ops.object.mode_set(mode='OBJECT')
+        bm = bm_of(ob)
+        bm.verts.ensure_lookup_table()
+        cols = [CHK_BASE] * len(bm.verts)
         if self.kind == 'NONMAN':
-            bm = bm_of(ob)
-            edges = [e.index for e in bm.edges if not e.is_manifold]
-            bm.free()
-            select_in_edit(context, ob, edges=edges)
-            self.report({'INFO'}, "选中了 %d 条有问题的边" % len(edges))
+            bad = set()
+            for e in bm.edges:
+                if not e.is_manifold:
+                    bad.update(v.index for v in e.verts)
+            # 周围一圈淡紫，细线也看得清
+            for i in list(bad):
+                for e in bm.verts[i].link_edges:
+                    o = e.other_vert(bm.verts[i]).index
+                    if o not in bad:
+                        cols[o] = CHK_PURPLE_SOFT
+            for i in bad:
+                cols[i] = CHK_PURPLE
+            n = sum(1 for e in bm.edges if not e.is_manifold)
+            msg = "破面 %d 条边，已标成紫色" % n if n else "没有破面"
         else:
-            r = analyse(ob, context.scene.xmp.min_thick, sample_max=10 ** 9)
-            select_in_edit(context, ob, faces=r["thin"])
-            self.report({'INFO'}, "选中了 %d 个太薄的面" % len(r["thin"]))
+            mt = context.scene.xmp.min_thick
+            # 世界坐标下量厚度：顶点沿法线反方向打一条射线，打到对面的距离就是厚度
+            bmw = bm.copy()
+            bmw.transform(ob.matrix_world)
+            bmw.verts.ensure_lookup_table()
+            bmw.normal_update()
+            tree = BVHTree.FromBMesh(bmw)
+            reach, eps, cnt = mt * 2.0, mt * 0.01, 0
+            wm = context.window_manager
+            wm.progress_begin(0, len(bmw.verts))
+            for v in bmw.verts:
+                no = v.normal
+                if no.length_squared == 0:
+                    continue
+                hit = tree.ray_cast(v.co - no * eps, -no, reach)
+                if hit[0] is None:
+                    continue
+                t = hit[3] + eps
+                k = max(0.0, min(1.0, t / reach))          # 0 = 最薄（红）  1 = 刚好够厚（黄）
+                cols[v.index] = (1.0, 0.85 * k, 0.0, 1.0)
+                if t < mt:
+                    cnt += 1
+                if v.index % 5000 == 0:
+                    wm.progress_update(v.index)
+            wm.progress_end()
+            bmw.free()
+            msg = ("%d 个顶点薄于 %.1f mm：红色最薄，黄色接近下限" % (cnt, mt)) if cnt else "没有比 %.1f mm 薄的地方（黄色是接近下限的）" % mt
+        bm.free()
+        paint_check(context, ob, cols)
+        self.report({'INFO'}, msg)
+        return {'FINISHED'}
+
+
+class XMP_OT_clear_check(bpy.types.Operator):
+    """删掉检查用的顶点色，视图恢复原来的显示方式"""
+    bl_idname = "xmp.clear_check"
+    bl_label = "清除标记"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        ob = context.active_object
+        if ob is None or ob.type != 'MESH':
+            return {'CANCELLED'}
+        me = ob.data
+        att = me.color_attributes.get(CHK_ATTR)
+        if att is not None:
+            me.color_attributes.remove(att)
+        prev = ob.get("xm_prev_col", "")
+        if prev and me.color_attributes.get(prev):
+            me.color_attributes.active_color = me.color_attributes[prev]
+        sh = ob.get("xm_prev_shading", "")
+        if sh:
+            t, c = sh.split("|")
+            for sp in _views(context):
+                try:
+                    sp.shading.type = t
+                    sp.shading.color_type = c
+                except Exception:
+                    pass
+        for k in ("xm_prev_col", "xm_prev_shading"):
+            if k in ob:
+                del ob[k]
+        me.update()
         return {'FINISHED'}
 
 
@@ -1067,6 +1180,9 @@ class XMP_PT_check(XMP_PT_base, bpy.types.Panel):
         row = lay.row(align=True)
         row.operator("xmp.show", text="显示破面", icon='MOD_EDGESPLIT').kind = 'NONMAN'
         row.operator("xmp.show", text="显示太薄", icon='MOD_THICKNESS').kind = 'THIN'
+        ob = context.active_object
+        if ob and ob.type == 'MESH' and ob.data.color_attributes.get(CHK_ATTR):
+            lay.operator("xmp.clear_check", icon='X')
         lay.operator("xmp.fix", icon='TOOL_SETTINGS')
 
 
@@ -1142,7 +1258,7 @@ class XMP_PT_export(XMP_PT_base, bpy.types.Panel):
 
 classes = (
     XMP_Props,
-    XMP_OT_scale, XMP_OT_check, XMP_OT_show, XMP_OT_fix,
+    XMP_OT_scale, XMP_OT_check, XMP_OT_show, XMP_OT_clear_check, XMP_OT_fix,
     XMP_OT_add_cut, XMP_OT_cut, XMP_OT_hollow, XMP_OT_drain, XMP_OT_export,
     XMP_PT_main, XMP_PT_scale, XMP_PT_check, XMP_PT_cut, XMP_PT_hollow, XMP_PT_export,
 )
