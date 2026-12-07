@@ -13,7 +13,7 @@
 bl_info = {
     "name": "XM_Pixel",
     "author": "XM",
-    "version": (0, 1, 8),
+    "version": (0, 2, 0),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Pixel",
     "description": "把模型渲染成像素画：小分辨率、限定调色板、抖动、描边，可以一次出 4 / 8 个方向的精灵表",
@@ -35,13 +35,13 @@ IMG_NAME = "XM_Pixel"
 # ---------------------------------------------------------------- 调色板
 
 PALETTES = {
-    'GB': ("Game Boy", ["#0f380f", "#306230", "#8bac0f", "#9bbc0f"]),
+    'CLAY': ("黏土灰", ["#16131c", "#3b3548", "#6b6478", "#9d97a6", "#cbc6cf", "#f4efe4"]),
     'GBSOFT': ("Game Boy 灰绿", ["#1f2a1f", "#4b5e45", "#8fa36f", "#c4d0a2"]),
+    'GB': ("Game Boy", ["#0f380f", "#306230", "#8bac0f", "#9bbc0f"]),
     'PICO8': ("PICO-8", ["#000000", "#1d2b53", "#7e2553", "#008751", "#ab5236", "#5f574f", "#c2c3c7", "#fff1e8",
                          "#ff004d", "#ffa300", "#ffec27", "#00e436", "#29adff", "#83769c", "#ff77a8", "#ffccaa"]),
     'EVA': ("EVA 警告", ["#0c0c0c", "#2c2219", "#5a1e00", "#a33d00", "#ff6a00", "#ffa04d", "#e6e2dc", "#39ff14"]),
     'GUMMY': ("软糖", ["#2a1f33", "#5a4a73", "#b9acd6", "#ff5fa2", "#ff8fc0", "#ffd6ea", "#8ff0d0", "#fff8fb"]),
-    'CLAY': ("黏土灰", ["#16131c", "#3b3548", "#6b6478", "#9d97a6", "#cbc6cf", "#f4efe4"]),
     'MONO': ("黑白 1bit", ["#000000", "#ffffff"]),
 }
 # 黏土底色时用的明暗阶梯（暗 → 亮）。没写的就把整个调色板按亮度排
@@ -50,7 +50,79 @@ RAMPS = {
     'EVA': ["#0c0c0c", "#5a1e00", "#a33d00", "#ff6a00", "#ffa04d", "#e6e2dc"],
     'GUMMY': ["#2a1f33", "#5a4a73", "#b9acd6", "#ff8fc0", "#ffd6ea", "#fff8fb"],
 }
-PAL_ITEMS = [(k, v[0], "") for k, v in PALETTES.items()] + [('AUTO', "自动", "从渲染结果里自己挑颜色")]
+PAL_DESC = {'CLAY': "6 级灰紫，最接近雕刻黏土的感觉", 'GBSOFT': "4 色低饱和灰绿", 'GB': "4 色，经典 Game Boy 绿",
+            'PICO8': "16 色，PICO-8 幻想主机", 'EVA': "8 色，黑橙配荧光绿", 'GUMMY': "8 色，粉紫薄荷",
+            'MONO': "只有黑和白", 'AUTO': "从模型自己的颜色里挑（顶点色 / 材质时最好用）"}
+
+# ---------------------------------------------------------------- 调色板预览图（猴头）
+# 32×32 的猴头亮度图（255 = 透明），打包在插件里，按每个调色板实时上色成预览图
+THUMB_N = 32
+THUMB_B64 = "/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////0xPRj80/////////////////////////////////3emuby4r6CHXzX///////////////////////////98yubx9/n28ObPqmge/////////////////////3ZWVbXi9v7+/v7+/vXYrnAU//////////////////93C02Cw+b3/v7+/v7++OHJoVYA/////////////////26Z/oi93uno5/7+/v7w4t7CbQr///////////////94blHexXzO5/7+uODy7eHl7MBXAf//////////////JisuUTz+R5m4mf7+oHSqwt3ZmDkAAP/+4/7+////////Miipe4jviWplWKb+12FnoJRgGwB0cAoZMej///////8eZfnKVIh0fo7Pk1zM/nUVOycAAAkFiuTYrm7///////8zonRpSWJi7f6/bG10XQAAAAAAAHavjX62If///////wAALoFlXVe33X57kWAiAAAAAA+UzsqtxF7//////////wBAr6SMfSkYP3BoNAAAAAAAzsz+/rxX/////////////wB/tJu9hkArLQwAAAAA//+slv///////////////////1mxi3QNAAAAAAAA//////////////////////////////XPYAAAAAAA////////////////////////////////HxGQgzcA/////////////////////////////////0WIotXCYf//////////////////////////////////SZSz2tB3//////////////////////////////////9Ij6nOz4YA/////////////////////////////////0eRp8XLlAD/////////////////////////////////KTlJs72cAP////////////////////////////////8ASH5ogYQE////////////////////////////////////AAAAAP///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w=="
+_PREVIEWS = {"coll": None, "items": [], "last": []}
+
+
+def ramp_for(key, n_auto=8):
+    import numpy as np
+    if key == 'AUTO':
+        a, b = np.array(hex_rgb("#16131c")), np.array(hex_rgb("#f4efe4"))
+        return np.array([a + (b - a) * i / (n_auto - 1) for i in range(n_auto)])
+    cols = RAMPS.get(key) or sorted(PALETTES[key][1], key=lambda h: sum(c * w for c, w in zip(hex_rgb(h), LUM)))
+    return np.array([hex_rgb(c) for c in cols])
+
+
+def thumb_pixels(key, up=3):
+    """猴头按这个调色板上色，加描边，放大 up 倍（保持像素方块），返回 Blender 预览用的扁平 RGBA"""
+    import base64
+    import numpy as np
+    L = np.frombuffer(base64.b64decode(THUMB_B64), dtype=np.uint8).reshape(THUMB_N, THUMB_N)
+    mask = L < 255
+    ramp = ramp_for(key)
+    if key == 'AUTO':        # 自动：示意成彩色，用几种不同色相
+        ramp = np.array([hex_rgb(c) for c in ["#1d2b53", "#7e2553", "#ab5236", "#ffa300", "#ffec27", "#fff1e8"]])
+    n = len(ramp)
+    b = (np.array(BAYER4) + 0.5) / 16.0
+    tile = np.tile(b, (THUMB_N // 4 + 1, THUMB_N // 4 + 1))[:THUMB_N, :THUMB_N]
+    idx = np.clip(np.floor(L / 254.0 * (n - 1) + 0.5 + (tile - 0.5) * 0.5).astype(int), 0, n - 1)
+    rgb = ramp[idx]
+    rgb, mask2 = outline(rgb, mask, ramp[0])
+    img = np.zeros((THUMB_N, THUMB_N, 4))
+    img[..., :3] = rgb
+    img[..., 3] = mask2
+    bg = np.array(hex_rgb("#2b2b30"))           # 预览图底色：深灰，浅色调色板也看得清
+    img[~mask2, :3] = bg
+    img[~mask2, 3] = 1.0
+    img = np.repeat(np.repeat(img, up, 0), up, 1)[::-1]   # Blender 的像素从下往上
+    return img.ravel().tolist(), img.shape[1]
+
+
+def palette_items(self, context):
+    """调色板下拉：每一项带一张猴头预览图"""
+    coll = _PREVIEWS["coll"]
+    if not _PREVIEWS["items"]:
+        keys = list(PALETTES) + ['AUTO']
+        items = []
+        for i, k in enumerate(keys):
+            icon = 0
+            if coll is not None:
+                pv = coll.get(k)
+                if pv is None:
+                    try:
+                        pix, size = thumb_pixels(k)
+                        pv = coll.new(k)
+                        pv.image_size = (size, size)
+                        pv.image_pixels_float = pix
+                        pv.icon_size = (size, size)
+                        pv.icon_pixels_float = pix
+                    except Exception:
+                        pv = None
+                icon = pv.icon_id if pv else 0
+            name = PALETTES[k][0] if k in PALETTES else "自动"
+            items.append((k, name, PAL_DESC.get(k, ""), icon, i))
+        if all(it[3] for it in items):        # 图标都准备好了才缓存；界面还没起来时下次再试
+            _PREVIEWS["items"] = items
+        _PREVIEWS["last"] = items             # Blender 要求返回的列表一直有人引用着
+        return items
+    return _PREVIEWS["items"]
 
 
 def hex_rgb(h):
@@ -125,13 +197,7 @@ LUM = (0.3, 0.59, 0.11)
 
 
 def ramp_of(p):
-    import numpy as np
-    if p.palette == 'AUTO':
-        a, b = np.array(hex_rgb("#16131c")), np.array(hex_rgb("#f4efe4"))
-        n = max(2, p.auto_colors)
-        return np.array([a + (b - a) * i / (n - 1) for i in range(n)])
-    cols = RAMPS.get(p.palette) or sorted(PALETTES[p.palette][1], key=lambda h: sum(c * w for c, w in zip(hex_rgb(h), LUM)))
-    return np.array([hex_rgb(c) for c in cols])
+    return ramp_for(p.palette, max(2, p.auto_colors))
 
 
 def levels(l, mask, contrast):
@@ -403,7 +469,7 @@ class XMPX_Props(bpy.types.PropertyGroup):
     height: IntProperty(name="高", min=8, max=1024, default=64, description="像素图高多少格", update=auto_frame)
     supersample: IntProperty(name="超采样", min=1, max=8, default=4,
                              description="先按几倍大小渲染再缩小，边缘和细节更稳定")
-    palette: EnumProperty(name="调色板", default='CLAY', items=PAL_ITEMS)
+    palette: EnumProperty(name="调色板", default=0, items=palette_items)
     auto_colors: IntProperty(name="颜色数", min=2, max=32, default=8)
     dither: FloatProperty(name="抖动", min=0.0, max=1.0, default=0.5, subtype='FACTOR',
                           description="颜色交界处用棋盘格过渡，老游戏机的做法")
@@ -656,11 +722,11 @@ class XMPX_PT_main(bpy.types.Panel):
 
         box = lay.box()
         box.label(text="③ 颜色", icon='COLOR')
-        box.prop(p, "palette")
+        box.template_icon_view(p, "palette", show_labels=True, scale=5.0, scale_popup=4.0)
         if p.palette == 'AUTO':
             box.prop(p, "auto_colors")
         else:
-            box.label(text="%d 色" % len(PALETTES[p.palette][1]), icon='INFO')
+            box.label(text="%s · %d 色" % (PALETTES[p.palette][0], len(PALETTES[p.palette][1])), icon='INFO')
         box.prop(p, "dither", slider=True)
         box.prop(p, "contrast", slider=True)
         box.prop(p, "outline")
@@ -699,12 +765,19 @@ classes = (XMPX_Props, XMPX_OT_camera, XMPX_OT_size, XMPX_OT_render, XMPX_OT_ope
 
 
 def register():
+    import bpy.utils.previews
+    _PREVIEWS["coll"] = bpy.utils.previews.new()
+    _PREVIEWS["items"] = []
     for c in classes:
         bpy.utils.register_class(c)
     bpy.types.Scene.xm_pixel = PointerProperty(type=XMPX_Props)
 
 
 def unregister():
+    if _PREVIEWS["coll"] is not None:
+        bpy.utils.previews.remove(_PREVIEWS["coll"])
+        _PREVIEWS["coll"] = None
+    _PREVIEWS["items"] = []
     del bpy.types.Scene.xm_pixel
     for c in reversed(classes):
         bpy.utils.unregister_class(c)
