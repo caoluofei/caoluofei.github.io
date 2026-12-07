@@ -790,7 +790,10 @@ const tapeSynth={
 };
 const TSB={};let tsLoading=false;
 function tsLoad(){const c=SFX.ctx;if(tsLoading||!c)return;tsLoading=true;
-  for(const k in TS_DATA)fetch(TS_DATA[k]).then(r=>r.arrayBuffer()).then(b=>c.decodeAudioData(b)).then(buf=>{TSB[k]=buf;}).catch(()=>{});}
+  for(const k in TS_DATA){try{const bin=atob(TS_DATA[k].split(',')[1]),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    c.decodeAudioData(u.buffer,buf=>{TSB[k]=buf;},()=>{});}catch(e){}}}
+/* 页面上第一次点击/按键就开始解码，等打开电台时录音早就准备好了 */
+['pointerdown','keydown'].forEach(ev=>addEventListener(ev,()=>{if(SFX.on&&ac())tsLoad();},{once:true,capture:true}));
 function tsPlay(k,t,v,rate){const c=SFX.ctx,b=TSB[k];if(!b)return false;const s=c.createBufferSource(),g=c.createGain();s.buffer=b;if(rate)s.playbackRate.value=rate;
   g.gain.value=v;s.connect(g).connect(c.destination);s.start(Math.max(t,c.currentTime));return true;}
 /* 各段录音的起音偏移：让“咔”正好落在按下的那一刻 */
