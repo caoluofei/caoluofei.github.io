@@ -43,7 +43,7 @@ a{color:var(--or2)}
   <div class="wrap">
     <a class="logo en" href="#top"><canvas id="logo" width="48" height="48" aria-hidden="true"></canvas>XM_TOOLS</a>
     <nav class="nav" aria-label="页面导航">
-      <a href="#xm-studio">道具</a><a href="#install">安装</a><a href="#log">更新日志</a>
+      <a href="#xm-studio">XM_Studio</a><a href="#install">安装</a><a href="#log">更新日志</a>
     </nav>
   </div>
 </header>
@@ -56,24 +56,13 @@ a{color:var(--or2)}
 .logo-big canvas{width:100%;height:auto}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .hero p{max-width:62ch;margin:12px 0 0;color:var(--dim);font-size:17px}
-.shop{position:relative;padding:14px;background:#120a04}
-.shop canvas{width:100%;height:auto}
-.shop .sign{display:inline-block;margin-bottom:10px;background:#000;color:var(--gr);font-size:12px;padding:3px 8px;border:2px solid var(--gr)}
-.shop .tip{display:flex;justify-content:space-between;gap:10px;margin-top:10px;font-family:"DotGothic16",sans-serif;flex-wrap:wrap}
-.shop .tip b{color:var(--or2);font-weight:400}
-.blink{animation:bl 1s steps(1) infinite}@keyframes bl{50%{opacity:0}}
 </style>
 <section class="band hero" id="top">
   <div class="wrap">
     <div>
       <span class="logo-big"><canvas id="heroLogo" width="404" height="80" aria-hidden="true"></canvas></span>
-      <h1><span class="vh">XM_TOOLS：</span>雕刻师的 Blender 道具店</h1>
-      <p>自己做的 Blender 插件都放在这里。模型雕完，一键打光、换材质、出图，把时间留给造型本身。</p>
-    </div>
-    <div class="shop px">
-      <span class="sign en">SHOP OPEN</span>
-      <canvas id="shelf" width="240" height="96" role="img" aria-label="像素货架，摆着黏土、大理石、灰补土、红蜡、青铜、化石、黑曜石、白瓷、玉石、贴图十种材质球"></canvas>
-      <div class="tip"><span>▶ <b id="tipName">黏土</b>　<span id="tipDesc">干净的单色黏土</span></span><span class="en blink">PRESS A</span></div>
+      <h1><span class="vh">XM_TOOLS：</span>雕刻师的道具店</h1>
+      <p>自己做的插件和小工具都放在这里，免费下载。少折腾软件，把时间留给造型本身。</p>
     </div>
   </div>
 </section>
@@ -276,29 +265,6 @@ badge(document.getElementById('logo'),EVA);
 heroLogo(document.getElementById('heroLogo'),'XM_TOOLS');
 badge(document.getElementById('badge'),EVA);
 
-/* 货架 */
-const keys=Object.keys(MATS);
-const shelf=document.getElementById('shelf'),sc=shelf.getContext('2d');
-const tipName=document.getElementById('tipName'),tipDesc=document.getElementById('tipDesc');
-const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const balls=keys.map(k=>sphere(k,hx('#000000')));
-let sel=0,tick=0;
-function drawShelf(){
-  sc.fillStyle='#120a04';sc.fillRect(0,0,240,96);
-  for(let x=0;x<240;x+=12){sc.fillStyle=(x/12)%2?'#1a0f06':'#170d05';sc.fillRect(x,0,12,96);}
-  for(const [y,h] of [[44,6],[86,6]]){sc.fillStyle='#6b3a14';sc.fillRect(4,y,232,h);sc.fillStyle='#a85a1e';sc.fillRect(4,y,232,2);sc.fillStyle='#2a1406';sc.fillRect(4,y+h,232,2);}
-  keys.forEach((k,i)=>{
-    const row=i<5?0:1,col=i%5,x=14+col*46,y=row?62:20;
-    const bob=(i===sel&&!reduce)?(tick%2?-2:0):0;
-    sc.fillStyle='rgba(0,0,0,.45)';sc.fillRect(x+3,y+17,10,2);
-    sc.save();sc.translate(x,y+bob);sc.scale(1.5,1.5);blit(sc,balls[i],0,-7);sc.restore();
-    if(i===sel){sc.fillStyle='#ff6a00';const cx=x+12,cy=y-12+bob;sc.fillRect(cx-3,cy,7,2);sc.fillRect(cx-2,cy+2,5,2);sc.fillRect(cx-1,cy+4,3,2);sc.fillRect(cx,cy+6,1,1);}
-  });
-  tipName.textContent=MATS[keys[sel]][0];tipDesc.textContent=MATS[keys[sel]][1];
-}
-drawShelf();
-if(!reduce) setInterval(()=>{tick++;if(tick%6===0)sel=(sel+1)%keys.length;drawShelf();},300);
-shelf.addEventListener('click',e=>{const r=shelf.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*240,py=(e.clientY-r.top)/r.height*96;const col=Math.max(0,Math.min(4,Math.floor((px-6)/46))),row=py>50?1:0;sel=row*5+col;tick=1;drawShelf();});
 
 /* 功能格子 */
 const HEAD={light:["......####......","....##++++##....","...#++++++++#...","...#++++++++#...","....#++++++#....",".....#++++#.....",".....######.....","......####......"],
@@ -339,7 +305,6 @@ document.getElementById('logList').innerHTML=LOG.map(([v,t,items],i)=>`<details$
 const note=document.getElementById('dlNote');
 const say=(t,cls)=>{note.textContent=t;note.className='note'+(cls?' '+cls:'');};
 document.getElementById('dl').addEventListener('click',()=>say('开始下载了，放进 Blender 的 addons 文件夹就能用。','ok'));
-
 }
 </script>
 </body>
