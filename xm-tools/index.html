@@ -351,45 +351,76 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .r-eq i{width:3px;background:var(--gr);animation:eq .5s steps(3) infinite alternate}
 .r-eq i:nth-child(2){animation-delay:.15s}.r-eq i:nth-child(3){animation-delay:.3s}
 @keyframes eq{from{height:3px}to{height:11px}}
-.r-panel{width:min(320px,calc(100vw - 32px));max-height:calc(100vh - 110px);overflow:auto;background:var(--panel);border:4px solid var(--or);box-shadow:6px 6px 0 var(--shadow);padding:12px;display:grid;gap:10px}
+.r-panel{--hi:color-mix(in srgb,var(--or) 40%,var(--panel));--lo:color-mix(in srgb,var(--top) 70%,var(--panel));
+  position:relative;width:min(320px,calc(100vw - 32px));max-height:calc(100vh - 110px);overflow:auto;padding:16px 14px 12px;display:grid;gap:10px;
+  border:4px solid var(--or);box-shadow:6px 6px 0 var(--shadow),inset 3px 3px 0 var(--hi),inset -3px -3px 0 var(--lo);
+  background:
+    linear-gradient(var(--hi),var(--hi)) 7px 7px/4px 4px no-repeat,linear-gradient(var(--hi),var(--hi)) calc(100% - 7px) 7px/4px 4px no-repeat,
+    linear-gradient(var(--hi),var(--hi)) 7px calc(100% - 7px)/4px 4px no-repeat,linear-gradient(var(--hi),var(--hi)) calc(100% - 7px) calc(100% - 7px)/4px 4px no-repeat,
+    repeating-conic-gradient(color-mix(in srgb,var(--top) 22%,var(--panel)) 0 25%,var(--panel) 0 50%) 0 0/4px 4px}
 .r-panel[hidden]{display:none}
 .r-head{display:flex;align-items:center;gap:8px}
-.r-head b{font-family:"Silkscreen",monospace;font-weight:400;color:var(--or);font-size:18px}
-.r-head .live{font-family:"Silkscreen",monospace;font-size:11px;color:var(--gr);border:2px solid var(--gr);padding:0 5px}
-.radio:not(.on) .r-head .live{color:var(--dim);border-color:var(--line)}
-.r-min{margin-left:auto;width:40px;height:40px;font:inherit;font-size:18px;background:var(--top);color:var(--or2);border:3px solid var(--or);cursor:pointer}
+.r-head b{font-family:"Silkscreen",monospace;font-weight:400;color:var(--or);font-size:18px;text-shadow:1px 1px 0 var(--lo),-1px -1px 0 var(--hi)}
+.r-led{width:8px;height:8px;background:var(--lo);box-shadow:inset 1px 1px 0 var(--hi)}
+.radio.on .r-led{background:#ff3b2f;box-shadow:0 0 6px #ff3b2f,0 0 2px #ffd0c8 inset;animation:led 1.2s steps(2) infinite}
+@keyframes led{50%{opacity:.45}}
+.r-head .live{font-family:"Silkscreen",monospace;font-size:11px;color:var(--gr);border:2px solid var(--gr);padding:0 5px;text-shadow:0 0 6px var(--gr)}
+.radio:not(.on) .r-head .live{color:var(--dim);border-color:var(--line);text-shadow:none}
+.r-min{margin-left:auto;width:40px;height:40px;font:inherit;font-size:18px;background:var(--top);color:var(--or2);border:3px solid var(--or);cursor:pointer;box-shadow:0 3px 0 var(--lo)}
+.r-min:active{transform:translateY(3px);box-shadow:none}
+.r-door{position:relative;padding:6px;background:var(--top);border:2px solid var(--lo);box-shadow:inset 3px 3px 0 color-mix(in srgb,#000 55%,var(--top)),0 2px 0 var(--hi)}
+.r-door::after{content:"";position:absolute;inset:6px;pointer-events:none;
+  background:linear-gradient(115deg,transparent 0 18%,rgba(255,255,255,.10) 18% 24%,transparent 24% 30%,rgba(255,255,255,.06) 30% 32%,transparent 32%)}
 .r-cas{width:100%;height:auto;image-rendering:pixelated;display:block}
-.r-lcd{background:var(--top);border:2px solid var(--line);padding:8px 10px;overflow:hidden}
-.r-lcd .tt{font-family:"DotGothic16",sans-serif;font-size:17px;color:var(--gr);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.r-lcd .row{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--dim);margin-top:2px}
-.r-lcd .row .en{color:var(--gr);white-space:nowrap}
-.r-prog{height:8px;background:var(--top);border:2px solid var(--line)}
+.r-lcd{position:relative;background:color-mix(in srgb,var(--gr) 7%,var(--top));border:2px solid var(--lo);box-shadow:inset 3px 3px 0 color-mix(in srgb,#000 50%,var(--top)),0 2px 0 var(--hi);padding:8px 10px 7px;overflow:hidden}
+.r-lcd::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px)}
+.r-lcd .tt{font-family:"DotGothic16",sans-serif;font-size:17px;color:var(--gr);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 0 6px color-mix(in srgb,var(--gr) 60%,transparent)}
+.r-lcd .row{display:flex;justify-content:space-between;align-items:flex-end;gap:8px;font-size:12px;color:var(--dim);margin-top:2px}
+.r-lcd .row .en{color:var(--gr);white-space:nowrap;text-shadow:0 0 5px color-mix(in srgb,var(--gr) 55%,transparent)}
+.r-vu{display:flex;gap:2px;align-items:flex-end;height:18px;margin-top:6px}
+.r-vu i{flex:1;height:2px;background:color-mix(in srgb,var(--gr) 18%,transparent)}
+.radio.on .r-vu i{background:var(--gr);box-shadow:0 0 4px color-mix(in srgb,var(--gr) 50%,transparent);animation:vu .42s steps(4) infinite alternate}
+.radio.on .r-vu i:nth-child(n+11){background:var(--or2)}
+.radio.on .r-vu i:nth-child(3n){animation-duration:.31s}.radio.on .r-vu i:nth-child(3n+1){animation-duration:.53s;animation-delay:-.2s}.radio.on .r-vu i:nth-child(4n){animation-duration:.27s;animation-delay:-.1s}
+@keyframes vu{from{height:2px}to{height:18px}}
+.r-prog{height:10px;background:var(--top);border:2px solid var(--lo);box-shadow:inset 2px 2px 0 color-mix(in srgb,#000 50%,var(--top)),0 2px 0 var(--hi);padding:1px}
 .r-prog i{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,var(--or) 0 6px,transparent 6px 8px)}
-.r-ctl{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:6px}
-.r-ctl button{font:inherit;font-size:18px;min-height:46px;background:var(--top);color:var(--or2);border:3px solid var(--or);cursor:pointer}
-.r-ctl #rPlay{background:var(--or);color:var(--btnInk)}
-.r-ctl button:active{transform:translate(2px,2px)}
-.r-vol{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--dim)}
+.r-ctl{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:6px;padding:6px 6px 10px;background:var(--lo);box-shadow:inset 2px 2px 0 color-mix(in srgb,#000 40%,var(--top))}
+.r-ctl button{font:inherit;min-height:50px;display:grid;place-items:center;gap:0;padding:4px 0 2px;background:linear-gradient(var(--hi),var(--hi)) 0 0/100% 3px no-repeat,var(--top);color:var(--or2);border:3px solid var(--or);cursor:pointer;
+  box-shadow:0 6px 0 var(--shadow);transform:translateY(0);transition:transform .05s,box-shadow .05s}
+.r-ctl .k{font-size:18px;line-height:1}
+.r-ctl small{font-family:"Silkscreen",monospace;font-size:9px;letter-spacing:1px;color:var(--dim)}
+.r-ctl #rPlay{background:linear-gradient(rgba(255,255,255,.28),rgba(255,255,255,.28)) 0 0/100% 3px no-repeat,var(--or);color:var(--btnInk)}
+.r-ctl #rPlay small{color:var(--btnInk);opacity:.7}
+.r-ctl button:active,.radio.on .r-ctl #rPlay{transform:translateY(5px);box-shadow:0 1px 0 var(--shadow)}
+.radio.on .r-ctl #rPlay{background:linear-gradient(rgba(0,0,0,.18),rgba(0,0,0,.18)) 0 0/100% 4px no-repeat,var(--or)}
+.r-deck{display:flex;align-items:center;gap:10px}
+.r-grill{flex:1;height:26px;background:radial-gradient(circle,color-mix(in srgb,#000 55%,var(--top)) 0 1.5px,transparent 1.7px) 0 0/5px 5px,radial-gradient(circle,var(--hi) 0 1.5px,transparent 1.7px) 1px 1px/5px 5px;opacity:.8}
+.r-vol{display:flex;align-items:center;gap:3px;font-size:12px;color:var(--dim)}
 .r-vol span{margin-right:4px}
-.r-vol button{width:22px;height:22px;padding:0;background:var(--top);border:2px solid var(--line);cursor:pointer}
-.r-vol button.lit{background:var(--gr);border-color:var(--gr)}
-.r-list{list-style:none;margin:0;padding:0;max-height:180px;overflow:auto;border-top:2px solid var(--line)}
+.r-vol button{width:14px;height:24px;padding:0;background:var(--top);border:2px solid var(--lo);cursor:pointer;box-shadow:inset 1px 1px 0 color-mix(in srgb,#000 50%,var(--top))}
+.r-vol button:nth-child(1){height:10px}.r-vol button:nth-child(2){height:14px}.r-vol button:nth-child(3){height:18px}.r-vol button:nth-child(4){height:21px}
+#rVol{align-items:flex-end}
+.r-vol button.lit{background:var(--gr);border-color:var(--gr);box-shadow:0 0 6px color-mix(in srgb,var(--gr) 60%,transparent)}
+.r-vol button.lit:nth-child(n+4){background:var(--or2);border-color:var(--or2);box-shadow:0 0 6px color-mix(in srgb,var(--or2) 60%,transparent)}
+.r-list{list-style:none;margin:0;padding:2px;max-height:180px;overflow:auto;background:color-mix(in srgb,var(--top) 60%,var(--panel));border:2px solid var(--lo);box-shadow:inset 2px 2px 0 color-mix(in srgb,#000 45%,var(--top))}
+.r-list li:nth-child(even) button{background:color-mix(in srgb,var(--panel) 40%,transparent)}
 .r-list button{font:inherit;width:100%;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:38px;padding:4px 6px;background:none;border:0;color:var(--ink);text-align:left;cursor:pointer;font-size:14px}
-.r-list button:hover{background:var(--top)}
+.r-list button:hover{background:var(--top)!important}
 .r-list .n{color:var(--dim);font-size:11px}.r-list .d{color:var(--dim);font-size:11px}
-.r-list button[aria-current=true]{color:var(--or2)}.r-list button[aria-current=true] .n::before{content:"▶";color:var(--or)}
+.r-list button[aria-current=true]{color:var(--or2);background:color-mix(in srgb,var(--or) 14%,transparent)!important}.r-list button[aria-current=true] .n::before{content:"▶";color:var(--or)}
 .r-list button[aria-current=true] .n{font-size:0}.r-list button[aria-current=true] .n::before{font-size:12px}
 .r-note{font-size:11px;color:var(--dim);margin:0}
 @media(max-width:600px){.radio{right:10px;bottom:10px}}
 </style>
 <div class="radio" id="radio">
   <div class="r-panel" id="radioPanel" hidden role="region" aria-label="XM RADIO 电台">
-    <div class="r-head"><b>XM RADIO</b><span class="live">ON AIR</span><button class="r-min" id="rMin" type="button" aria-label="收起电台">▾</button></div>
-    <canvas class="r-cas" id="rCas" width="160" height="100" aria-hidden="true"></canvas>
-    <div class="r-lcd"><div class="tt" id="rTitle"></div><div class="row"><span id="rBy"></span><span class="en" id="rTime">0:00 / 0:00</span></div></div>
+    <div class="r-head"><i class="r-led" aria-hidden="true"></i><b>XM RADIO</b><span class="live">ON AIR</span><button class="r-min" id="rMin" type="button" aria-label="收起电台">▾</button></div>
+    <div class="r-door"><canvas class="r-cas" id="rCas" width="160" height="100" aria-hidden="true"></canvas></div>
+    <div class="r-lcd"><div class="tt" id="rTitle"></div><div class="row"><span id="rBy"></span><span class="en" id="rTime">0:00 / 0:00</span></div><div class="r-vu" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
     <div class="r-prog" aria-hidden="true"><i id="rBar"></i></div>
-    <div class="r-ctl"><button type="button" id="rPrev" aria-label="上一首">⏮</button><button type="button" id="rPlay" aria-label="播放">▶</button><button type="button" id="rNext" aria-label="下一首">⏭</button></div>
-    <div class="r-vol" id="rVolWrap"><span>音量</span><span id="rVol" style="display:flex;gap:4px"></span></div>
+    <div class="r-ctl"><button type="button" id="rPrev" aria-label="上一首"><span class="k">⏮</span><small aria-hidden="true">REW</small></button><button type="button" id="rPlay" aria-label="播放"><span class="k">▶</span><small aria-hidden="true">PLAY</small></button><button type="button" id="rNext" aria-label="下一首"><span class="k">⏭</span><small aria-hidden="true">FF</small></button></div>
+    <div class="r-deck"><div class="r-grill" aria-hidden="true"></div><div class="r-vol" id="rVolWrap"><span>音量</span><span id="rVol" style="display:flex;gap:3px"></span></div></div>
     <ol class="r-list" id="rList"></ol>
     <p class="r-note">全部是公版名曲的 8bit 编配和原创曲，浏览器实时合成。</p>
   </div>
@@ -877,7 +908,7 @@ function drawCas(){
 }
 function rUI(full){
   const S=SONGS[R.i],c=SFX.ctx,el=R.on&&c?Math.min(R.dur,c.currentTime-R.start):0,tot=songBeats(S)*60/S.bpm;
-  if(full){RD.title.textContent=S.title;RD.by.textContent=S.by;RD.play.textContent=R.on?'❚❚':'▶';RD.play.setAttribute('aria-label',R.on?'暂停':'播放');
+  if(full){RD.title.textContent=S.title;RD.by.textContent=S.by;RD.play.querySelector('.k').textContent=R.on?'❚❚':'▶';RD.play.querySelector('small').textContent=R.on?'PAUSE':'PLAY';RD.play.setAttribute('aria-label',R.on?'暂停':'播放');
     RD.box.classList.toggle('on',R.on);RD.list.querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',+b.dataset.i===R.i&&R.on?'true':'false'));
     RD.vol.querySelectorAll('button').forEach(b=>b.classList.toggle('lit',+b.dataset.v<=R.vol));}
   RD.time.textContent=fmt(el)+' / '+fmt(tot);RD.bar.style.width=(tot?el/tot*100:0)+'%';
