@@ -13,7 +13,7 @@
 bl_info = {
     "name": "XM_Print",
     "author": "XM",
-    "version": (1, 3, 0),
+    "version": (1, 4, 0),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Print",
     "description": "3D 打印前处理：按高度缩放、检查修复、掏空、防吸盘检测、排液孔和孔塞、分件导出 STL",
@@ -120,6 +120,10 @@ def world_bbox_cached(obs):
 
 @bpy.app.handlers.persistent
 def _bbox_invalidate(scene, depsgraph):
+    for u in depsgraph.updates:
+        if isinstance(u.id, (bpy.types.Object, bpy.types.Mesh)) and (u.is_updated_geometry or u.is_updated_transform):
+            PREVIEW["dirty"] = True
+            break
     if not _BBOX_CACHE:
         return
     for u in depsgraph.updates:
@@ -391,26 +395,6 @@ def drill(ob, start, direction, length, r, plug, clearance, n_plug):
 
 
 # ---------------------------------------------------------------- 属性
-
-class XMP_Props(bpy.types.PropertyGroup):
-    height: FloatProperty(name="目标高度", min=1.0, soft_max=1000.0, default=150.0, unit='NONE',
-                          description="模型从最低点到最高点的高度（毫米）")
-    ground: BoolProperty(name="放到原点地面", default=True,
-                         description="缩放后把模型底部放到 Z=0、水平居中，跟切片软件的打印平台一样")
-    min_thick: FloatProperty(name="最小壁厚", min=0.1, soft_max=5.0, default=1.0,
-                             description="比这个薄的地方会被标出来（毫米）。光固化一般 0.8～1.2")
-    wall: FloatProperty(name="壁厚", min=0.5, soft_max=10.0, default=2.0,
-                        description="掏空后外壳的厚度（毫米）。光固化树脂一般 1.5～2.5")
-    drain_d: FloatProperty(name="孔径", min=0.5, soft_max=10.0, default=3.0,
-                           description="排液孔直径（毫米）")
-    plug_on: BoolProperty(name="生成孔塞", default=True,
-                          description="打孔时顺便生成配套的塞子，外面跟模型曲面贴合。打印完塞回去、用树脂补一下就看不出孔")
-    plug_clear: FloatProperty(name="塞子公差", min=0.0, soft_max=0.5, default=0.1, step=1, precision=2,
-                              description="塞子比孔小多少（单边，毫米）")
-    out_dir: StringProperty(name="输出文件夹", subtype='DIR_PATH', default="//xm_print/")
-    last_targets: StringProperty(options={'HIDDEN'})
-    prefix: StringProperty(name="文件名前缀", default="")
-
 
 # ---------------------------------------------------------------- 操作
 
@@ -696,22 +680,81 @@ class XMP_OT_hollow(bpy.types.Operator):
         return {'FINISHED'}
 
 
-class XMP_OT_drain(bpy.types.Operator):
-    """在模型表面打一个穿透外壳的排液孔，可以同时生成孔塞"""
-    bl_idname = "xmp.drain"
-    bl_label = "加排液孔"
-    bl_options = {'REGISTER', 'UNDO'}
+DRAIN_WHERE = [('AUTO', "封闭空腔", "给每个还没开孔的空腔，从离它最低点最近的外表面打孔"),
+               ('BOTTOM', "最低点", "打在模型最低的地方"),
+               ('CURSOR', "3D 游标", "打在离 3D 游标最近的表面（Shift + 右键放游标）")]
 
-    where: EnumProperty(items=[('CURSOR', "3D 游标处", ""), ('BOTTOM', "最低点", ""),
-                               ('AUTO', "每个封闭空腔", "给每个还没开孔的空腔，从离它最低点最近的外表面打孔")])
+
+def plan_drain(ob, where, wall, cursor):
+    """算出要打的孔：[(起点, 方向, 长度)]，都是世界坐标。打孔和预览用同一套算法。"""
+    jobs = []
+    if where == 'AUTO':
+        cav = sealed_cavities(ob)
+        if not cav:
+            return jobs
+        bm = bm_of(ob)
+        bm.transform(ob.matrix_world)
+        bm.verts.index_update()
+        inner = set().union(*(c["verts"] for c in cav))
+        tmp = bmesh.new()
+        vmap = {}
+        for f in bm.faces:
+            if f.verts[0].index in inner:
+                continue
+            vs = []
+            for v in f.verts:
+                if v.index not in vmap:
+                    vmap[v.index] = tmp.verts.new(v.co)
+                vs.append(vmap[v.index])
+            try:
+                tmp.faces.new(vs)
+            except ValueError:
+                pass
+        tree = BVHTree.FromBMesh(tmp)
+        tmp.free()
+        bm.free()
+        for c in cav:
+            loc, _, _, _ = tree.find_nearest(c["low"])
+            if loc is None:
+                continue
+            d = c["low"] - loc
+            if d.length < 1e-6:
+                continue
+            direction = d.normalized()
+            jobs.append((loc - direction * 1.0, direction, d.length + 2.0))
+        return jobs
+    bm = bm_of(ob)
+    bm.transform(ob.matrix_world)
+    bm.normal_update()
+    if not bm.verts:
+        bm.free()
+        return jobs
+    tree = BVHTree.FromBMesh(bm)
+    target = min(bm.verts, key=lambda v: v.co.z).co.copy() if where == 'BOTTOM' else cursor.copy()
+    bm.free()
+    loc, no, _, _ = tree.find_nearest(target)
+    if loc is not None:
+        jobs.append((loc + no * 1.0, -no, wall * 2.5 + 2.0))
+    return jobs
+
+
+def drain_targets(context, where):
+    if where == 'AUTO':
+        return [o for o in mesh_targets(context, remember=False) if not o.get("xm_plug")]
+    ob = context.active_object
+    return [ob] if ob is not None and ob.type == 'MESH' and not ob.get(CUT_TAG) and not ob.get("xm_plug") else []
+
+
+class XMP_OT_drain(bpy.types.Operator):
+    """按上面选的位置打排液孔，可以同时生成孔塞"""
+    bl_idname = "xmp.drain"
+    bl_label = "打孔"
+    bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
         p = context.scene.xmp
-        if self.where == 'AUTO':
-            obs = [o for o in mesh_targets(context) if not o.get("xm_plug")]
-        else:
-            ob = context.active_object
-            obs = [ob] if ob is not None and ob.type == 'MESH' and not ob.get(CUT_TAG) else []
+        where = p.drain_where
+        obs = drain_targets(context, where)
         if not obs:
             self.report({'ERROR'}, "先选中一个零件")
             return {'CANCELLED'}
@@ -723,52 +766,9 @@ class XMP_OT_drain(bpy.types.Operator):
             bake_transform(ob)
             wall = ob.get("xm_hollow") or p.wall
             n_plug = sum(1 for o in bpy.data.objects if o.get("xm_plug") and o.name.startswith(ob.name + "_plug"))
-            jobs = []
-            if self.where == 'AUTO':
-                cav = sealed_cavities(ob)
-                if cav:
-                    bm = bm_of(ob)
-                    bm.verts.index_update()
-                    inner = set().union(*(c["verts"] for c in cav))
-                    outer_faces = [f for f in bm.faces if f.verts[0].index not in inner]
-                    tmp = bmesh.new()
-                    vmap = {}
-                    for f in outer_faces:
-                        vs = []
-                        for v in f.verts:
-                            if v.index not in vmap:
-                                vmap[v.index] = tmp.verts.new(v.co)
-                            vs.append(vmap[v.index])
-                        try:
-                            tmp.faces.new(vs)
-                        except ValueError:
-                            pass
-                    tree = BVHTree.FromBMesh(tmp)
-                    tmp.free()
-                    bm.free()
-                    for c in cav:
-                        loc, _, _, _ = tree.find_nearest(c["low"])
-                        if loc is None:
-                            continue
-                        d = c["low"] - loc
-                        if d.length < 1e-6:
-                            continue
-                        direction = d.normalized()
-                        jobs.append((loc - direction * 1.0, direction, d.length + 2.0))
-            else:
-                bm = bm_of(ob)
-                tree = BVHTree.FromBMesh(bm)
-                if self.where == 'BOTTOM':
-                    target = min(bm.verts, key=lambda v: v.co.z).co.copy()
-                else:
-                    target = context.scene.cursor.location.copy()
-                bm.free()
-                loc, no, _, _ = tree.find_nearest(target)
-                if loc is None:
-                    fails += 1
-                    continue
-                length = wall * 2.5 + 2.0
-                jobs.append((loc + no * 1.0, -no, length))
+            jobs = plan_drain(ob, where, wall, context.scene.cursor.location)
+            if not jobs and where != 'AUTO':
+                fails += 1
             for start, direction, length in jobs:
                 n_plug += 1
                 ok, plug = drill(ob, start, direction, length, r, p.plug_on, p.plug_clear, n_plug)
@@ -778,7 +778,8 @@ class XMP_OT_drain(bpy.types.Operator):
                         plugs.append(plug)
                 else:
                     fails += 1
-        if self.where == 'AUTO' and holes == 0 and fails == 0:
+        PREVIEW["dirty"] = True
+        if where == 'AUTO' and holes == 0 and fails == 0:
             self.report({'INFO'}, "没有封闭空腔，不用打孔")
             return {'FINISHED'}
         left = sum(len(sealed_cavities(o)) for o in obs if o.get("xm_hollow"))
@@ -791,10 +792,112 @@ class XMP_OT_drain(bpy.types.Operator):
             msg += "；⚠ 还有 %d 个封闭空腔" % left
         elif any(o.get("xm_hollow") for o in obs):
             msg += "；空腔都通了"
-        if self.where != 'AUTO' and not obs[0].get("xm_hollow"):
+        if where != 'AUTO' and not obs[0].get("xm_hollow"):
             msg += "（这个零件还没掏空，孔只是一个凹坑）"
         self.report({'WARNING'} if (fails or left) else {'INFO'}, msg)
         return {'FINISHED'}
+
+
+# ---------------------------------------------------------------- 孔位预览
+# 在 3D 视图里画出将要打的孔（孔口的圈、孔底的圈、四条边线、指向孔口的箭头），不改模型。
+# 结果缓存起来：模型改了、换了物体、游标动了、孔径变了才重算。
+
+PREVIEW = {"key": None, "jobs": [], "dirty": True, "handle": None}
+
+
+def _preview_jobs(context):
+    p = context.scene.xmp
+    where = p.drain_where
+    obs = drain_targets(context, where)
+    cur = context.scene.cursor.location
+    key = (where, tuple(o.name for o in obs), p.drain_d, p.wall,
+           tuple(round(c, 3) for c in cur) if where == 'CURSOR' else None)
+    if PREVIEW["dirty"] or key != PREVIEW["key"]:
+        jobs = []
+        for ob in obs:
+            try:
+                jobs += plan_drain(ob, where, ob.get("xm_hollow") or p.wall, cur)
+            except Exception:
+                pass
+        PREVIEW.update(key=key, jobs=jobs, dirty=False)
+    return PREVIEW["jobs"]
+
+
+def _preview_lines(jobs, r):
+    lines = []
+    for start, d, length in jobs:
+        a = d.orthogonal().normalized()
+        b = d.cross(a).normalized()
+        rings = [start + d * 1.0, start + d * length]
+        n = 24
+        for c in rings:
+            pts = [c + (a * math.cos(k * 2 * math.pi / n) + b * math.sin(k * 2 * math.pi / n)) * r for k in range(n)]
+            for k in range(n):
+                lines += [pts[k], pts[(k + 1) % n]]
+        for k in range(4):
+            off = (a * math.cos(k * math.pi / 2) + b * math.sin(k * math.pi / 2)) * r
+            lines += [rings[0] + off, rings[1] + off]
+        tip = rings[0]
+        tail = tip - d * (r * 3 + 2)
+        lines += [tail, tip, tip, tip - d * r * 0.9 + a * r * 0.6, tip, tip - d * r * 0.9 - a * r * 0.6]
+    return [tuple(v) for v in lines]
+
+
+def _draw_preview():
+    sc = bpy.context.scene
+    if sc is None or not hasattr(sc, "xmp") or not sc.xmp.drain_preview:
+        return
+    jobs = _preview_jobs(bpy.context)
+    if not jobs:
+        return
+    import gpu
+    from gpu_extras.batch import batch_for_shader
+    try:
+        sh = gpu.shader.from_builtin('UNIFORM_COLOR')
+    except Exception:
+        sh = gpu.shader.from_builtin('3D_UNIFORM_COLOR')
+    batch = batch_for_shader(sh, 'LINES', {"pos": _preview_lines(jobs, sc.xmp.drain_d / 2)})
+    gpu.state.line_width_set(2.0)
+    gpu.state.depth_test_set('NONE')
+    sh.bind()
+    sh.uniform_float("color", (1.0, 0.45, 0.1, 1.0))
+    batch.draw(sh)
+    gpu.state.line_width_set(1.0)
+
+
+def _redraw_views(self=None, context=None):
+    PREVIEW["dirty"] = True
+    wm = bpy.context.window_manager
+    for win in (wm.windows if wm else []):
+        for area in win.screen.areas:
+            if area.type == 'VIEW_3D':
+                area.tag_redraw()
+
+
+# ---------------------------------------------------------------- 属性
+
+class XMP_Props(bpy.types.PropertyGroup):
+    height: FloatProperty(name="目标高度", min=1.0, soft_max=1000.0, default=150.0, unit='NONE',
+                          description="模型从最低点到最高点的高度（毫米）")
+    ground: BoolProperty(name="放到原点地面", default=True,
+                         description="缩放后把模型底部放到 Z=0、水平居中，跟切片软件的打印平台一样")
+    min_thick: FloatProperty(name="最小壁厚", min=0.1, soft_max=5.0, default=1.0,
+                             description="比这个薄的地方会被标出来（毫米）。光固化一般 0.8～1.2")
+    wall: FloatProperty(name="壁厚", min=0.5, soft_max=10.0, default=2.0,
+                        description="掏空后外壳的厚度（毫米）。光固化树脂一般 1.5～2.5")
+    drain_d: FloatProperty(name="孔径", min=0.5, soft_max=10.0, default=3.0,
+                           description="排液孔直径（毫米）", update=_redraw_views)
+    drain_where: EnumProperty(name="打在哪", default='AUTO', items=DRAIN_WHERE, update=_redraw_views)
+    drain_preview: BoolProperty(name="预览孔位", default=True, update=_redraw_views,
+                                description="在视图里用橙色线框画出将要打的孔，不改模型")
+    plug_on: BoolProperty(name="生成孔塞", default=True,
+                          description="打孔时顺便生成配套的塞子，外面跟模型曲面贴合。打印完塞回去、用树脂补一下就看不出孔")
+    plug_clear: FloatProperty(name="塞子公差", min=0.0, soft_max=0.5, default=0.1, step=1, precision=2,
+                              description="塞子比孔小多少（单边，毫米）")
+    out_dir: StringProperty(name="输出文件夹", subtype='DIR_PATH', default="//xm_print/")
+    last_targets: StringProperty(options={'HIDDEN'})
+    prefix: StringProperty(name="文件名前缀", default="")
+
 
 
 class XMP_OT_export(bpy.types.Operator):
@@ -969,13 +1072,17 @@ class XMP_PT_hollow(XMP_PT_base, bpy.types.Panel):
         sub = col.column()
         sub.active = p.plug_on
         sub.prop(p, "plug_clear", text="塞子公差 (mm)")
+        lay.row().prop(p, "drain_where", expand=True)
+        row = lay.row(align=True)
+        row.prop(p, "drain_preview", text="预览孔位", icon='HIDE_OFF' if p.drain_preview else 'HIDE_ON', toggle=True)
+        if p.drain_preview and PREVIEW["key"] is not None and not PREVIEW["dirty"]:
+            n = len(PREVIEW["jobs"])
+            row.label(text="橙色线框：%d 个孔" % n if n else ("没有封闭空腔" if p.drain_where == 'AUTO' else "找不到表面"))
         r = lay.row()
         r.scale_y = 1.3
-        r.operator("xmp.drain", text="给封闭空腔自动打孔", icon='MOD_BOOLEAN').where = 'AUTO'
-        row = lay.row(align=True)
-        row.operator("xmp.drain", text="打在最低点", icon='TRIA_DOWN_BAR').where = 'BOTTOM'
-        row.operator("xmp.drain", text="打在 3D 游标处", icon='PIVOT_CURSOR').where = 'CURSOR'
-        lay.label(text="Shift + 右键 在模型表面放 3D 游标", icon='INFO')
+        r.operator("xmp.drain", text="打孔", icon='MOD_BOOLEAN')
+        if p.drain_where == 'CURSOR':
+            lay.label(text="Shift + 右键 在模型表面放 3D 游标", icon='INFO')
         lay.label(text="孔尽量打在靠近打印平台的一侧", icon='INFO')
 
 
@@ -1008,12 +1115,17 @@ def register():
     bpy.types.Scene.xmp = PointerProperty(type=XMP_Props)
     if _bbox_invalidate not in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.append(_bbox_invalidate)
+    if PREVIEW["handle"] is None:
+        PREVIEW["handle"] = bpy.types.SpaceView3D.draw_handler_add(_draw_preview, (), 'WINDOW', 'POST_VIEW')
 
 
 def unregister():
     if _bbox_invalidate in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.remove(_bbox_invalidate)
     _BBOX_CACHE.clear()
+    if PREVIEW["handle"] is not None:
+        bpy.types.SpaceView3D.draw_handler_remove(PREVIEW["handle"], 'WINDOW')
+        PREVIEW["handle"] = None
     del bpy.types.Scene.xmp
     for c in reversed(classes):
         bpy.utils.unregister_class(c)
