@@ -13,10 +13,10 @@
 bl_info = {
     "name": "XM_Print",
     "author": "XM",
-    "version": (1, 2, 1),
+    "version": (1, 3, 0),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Print",
-    "description": "3D 打印前处理：按高度缩放、检查修复、切件加插销、掏空、防吸盘检测、排液孔和孔塞、分件导出 STL",
+    "description": "3D 打印前处理：按高度缩放、检查修复、掏空、防吸盘检测、排液孔和孔塞、分件导出 STL",
     "category": "Mesh",
     "doc_url": "https://caoluofei.github.io/xm-tools/",
 }
@@ -232,12 +232,6 @@ def components(bm):
     return out
 
 
-def seg_dist(p, a, b):
-    ab = b - a
-    t = 0.0 if ab.length_squared == 0 else max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))
-    return (a + ab * t - p).length
-
-
 def out_dir(p):
     d = p.out_dir
     if d.startswith("//") and not bpy.data.filepath:
@@ -311,126 +305,6 @@ def analyse(ob, min_thick, sample_max=60000):
     return dict(nonman=nonman, holes=holes, loose=loose, thin=thin, thin_ratio=thin_ratio,
                 vol=vol, faces=len(ob.data.polygons), sealed=len(sealed))
 
-
-def select_in_edit(context, ob, faces=None, edges=None):
-    if context.mode != 'OBJECT':
-        bpy.ops.object.mode_set(mode='OBJECT')
-    for o in context.selected_objects:
-        o.select_set(False)
-    ob.select_set(True)
-    context.view_layer.objects.active = ob
-    me = ob.data
-    for p in me.polygons:
-        p.select = False
-    for e in me.edges:
-        e.select = False
-    for v in me.vertices:
-        v.select = False
-    if faces is not None:
-        for i in faces:
-            me.polygons[i].select = True
-    if edges is not None:
-        for i in edges:
-            me.edges[i].select = True
-            for vi in me.edges[i].vertices:
-                me.vertices[vi].select = True
-    bpy.ops.object.mode_set(mode='EDIT')
-    try:
-        bpy.ops.mesh.select_mode(type='FACE' if faces is not None else 'EDGE')
-    except Exception:
-        pass
-
-
-# ---------------------------------------------------------------- 切件
-
-def split(ob, co, no, bisect_eps):
-    """用平面把物体切成两半并封口。返回 (负侧物体, 正侧物体, 负侧封口三角形, 切口边) 或 None。"""
-    halves = []
-    for keep_neg in (True, False):
-        bm = bm_of(ob)
-        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
-        ret = bmesh.ops.bisect_plane(bm, geom=geom, dist=bisect_eps, plane_co=co, plane_no=no,
-                                     clear_outer=keep_neg, clear_inner=not keep_neg)
-        cut_edges = [g for g in ret['geom_cut'] if isinstance(g, bmesh.types.BMEdge) and g.is_valid]
-        if not bm.faces or not cut_edges:
-            bm.free()
-            for b in halves:
-                b[0].free()
-            return None
-        segs = [(e.verts[0].co.copy(), e.verts[1].co.copy()) for e in cut_edges]
-        filled = bmesh.ops.triangle_fill(bm, use_beauty=True, use_dissolve=False, edges=cut_edges)
-        caps = [f for f in filled['geom'] if isinstance(f, bmesh.types.BMFace)]
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-        cap_tris = [[v.co.copy() for v in f.verts] for f in caps]
-        halves.append((bm, cap_tris, segs))
-    (bm_a, caps_a, segs_a), (bm_b, _, _) = halves
-    bm_write(bm_a, ob)
-    bm_a.free()
-    me_b = ob.data.copy()
-    bm_b.to_mesh(me_b)
-    bm_b.free()
-    ob_b = ob.copy()
-    ob_b.data = me_b
-    link_like(ob_b, ob)
-    return ob, ob_b, caps_a, segs_a
-
-
-def peg_points(caps, segs, no, count, half):
-    """在切口面上找放插销的位置：要在切口面里面，离边缘够远。"""
-    verts, polys = [], []
-    area_sum, cen = 0.0, Vector()
-    for tri in caps:
-        base = len(verts)
-        verts += tri
-        polys.append(list(range(base, base + len(tri))))
-        if len(tri) >= 3:
-            a = (tri[1] - tri[0]).cross(tri[2] - tri[0]).length / 2
-            area_sum += a
-            cen += sum(tri, Vector()) / len(tri) * a
-    if not polys or area_sum == 0:
-        return []
-    cen /= area_sum
-    tree = BVHTree.FromPolygons(verts, polys)
-    pts = [v for s in segs for v in s]
-
-    def inside(p):
-        return tree.ray_cast(p + no * 0.5, -no, 1.0)[0] is not None
-
-    def edge_dist(p):
-        return min(seg_dist(p, a, b) for a, b in segs)
-
-    cands = [cen]
-    if count == 2:
-        # 切口形状的主方向（协方差矩阵的最大特征向量），两个插销沿它分开
-        m = Matrix(((0, 0, 0), (0, 0, 0), (0, 0, 0)))
-        for p in pts:
-            d = p - cen
-            d -= no * d.dot(no)
-            for i in range(3):
-                for j in range(3):
-                    m[i][j] += d[i] * d[j]
-        ax = Vector((1, 0.3, 0.1))
-        for _ in range(30):
-            ax = m @ ax
-            if ax.length == 0:
-                break
-            ax.normalize()
-        ax -= no * ax.dot(no)
-        if ax.length > 0:
-            ax.normalize()
-            ext = max(abs((p - cen).dot(ax)) for p in pts)
-            cands = [cen + ax * ext * 0.35, cen - ax * ext * 0.35]
-    centers = [sum(t, Vector()) / len(t) for t in caps if len(t) >= 3]
-    out = []
-    for c in cands:
-        if not inside(c):
-            c = min(centers, key=lambda q: (q - c).length)
-        room = edge_dist(c) - 0.8
-        out.append((c, min(half, room)))
-    return out
-
-
-# ---------------------------------------------------------------- 掏空
 
 def hollow(ob, wall, context):
     """用体积往里缩一层「壁厚」做内表面，翻转后跟原模型合并。
@@ -525,24 +399,6 @@ class XMP_Props(bpy.types.PropertyGroup):
                          description="缩放后把模型底部放到 Z=0、水平居中，跟切片软件的打印平台一样")
     min_thick: FloatProperty(name="最小壁厚", min=0.1, soft_max=5.0, default=1.0,
                              description="比这个薄的地方会被标出来（毫米）。光固化一般 0.8～1.2")
-    cut_dir: EnumProperty(name="方向", default='Z', items=[
-        ('Z', "水平", "横着切，切面朝上下"),
-        ('X', "左右", "竖着切，切面朝左右"),
-        ('Y', "前后", "竖着切，切面朝前后"),
-    ])
-    peg_on: BoolProperty(name="加插销", default=True)
-    peg_shape: EnumProperty(name="形状", default='CYL', items=[
-        ('CYL', "圆柱", "好打印，但单个会转动"),
-        ('SQUARE', "方柱", "单个就不会转"),
-    ])
-    peg_count: IntProperty(name="数量", min=1, max=2, default=2,
-                           description="两个插销能防止零件转动")
-    peg_d: FloatProperty(name="直径", min=1.0, soft_max=20.0, default=4.0,
-                         description="插销直径（毫米），切口太小时会自动缩小")
-    peg_len: FloatProperty(name="长度", min=1.0, soft_max=30.0, default=5.0,
-                           description="插销伸出切面的长度（毫米）")
-    clearance: FloatProperty(name="公差", min=0.0, soft_max=1.0, default=0.15, step=1, precision=2,
-                             description="插孔比插销大多少（单边，毫米）。光固化 0.1～0.2，FDM 0.2～0.3")
     wall: FloatProperty(name="壁厚", min=0.5, soft_max=10.0, default=2.0,
                         description="掏空后外壳的厚度（毫米）。光固化树脂一般 1.5～2.5")
     drain_d: FloatProperty(name="孔径", min=0.5, soft_max=10.0, default=3.0,
@@ -801,121 +657,6 @@ class XMP_OT_fix(bpy.types.Operator):
         return {'FINISHED'}
 
 
-class XMP_OT_add_cut(bpy.types.Operator):
-    """在模型中间加一个切割面，可以移动、旋转它来决定从哪里切"""
-    bl_idname = "xmp.add_cut"
-    bl_label = "加切割面"
-    bl_options = {'REGISTER', 'UNDO'}
-
-    def execute(self, context):
-        p = context.scene.xmp
-        obs = mesh_targets(context)
-        if not obs:
-            self.report({'ERROR'}, "先选中要切的模型")
-            return {'CANCELLED'}
-        if context.mode != 'OBJECT':
-            bpy.ops.object.mode_set(mode='OBJECT')
-        mn, mx = world_bbox(obs)
-        c = (mn + mx) / 2
-        size = max(mx - mn) * 1.3
-        bm = bmesh.new()
-        bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=size / 2)
-        me = bpy.data.meshes.new("XM_Cut")
-        bm.to_mesh(me)
-        bm.free()
-        ob = bpy.data.objects.new("XM_Cut", me)
-        context.scene.collection.objects.link(ob)
-        ob[CUT_TAG] = True
-        ob.location = c
-        ob.rotation_euler = {'Z': (0, 0, 0), 'X': (0, math.pi / 2, 0), 'Y': (math.pi / 2, 0, 0)}[p.cut_dir]
-        ob.display_type = 'WIRE'
-        ob.show_in_front = True
-        ob.color = (1.0, 0.42, 0.0, 1.0)
-        ob.hide_render = True
-        for o in context.selected_objects:
-            o.select_set(False)
-        ob.select_set(True)
-        context.view_layer.objects.active = ob
-        self.report({'INFO'}, "按 G 移动、R 旋转切割面，摆好后选中模型点「切开」")
-        return {'FINISHED'}
-
-
-class XMP_OT_cut(bpy.types.Operator):
-    """用场景里所有切割面把选中的模型切开，自动封口、加插销和插孔"""
-    bl_idname = "xmp.cut"
-    bl_label = "切开"
-    bl_options = {'REGISTER', 'UNDO'}
-
-    def execute(self, context):
-        p = context.scene.xmp
-        planes = [o for o in context.scene.objects if o.get(CUT_TAG)]
-        parts = mesh_targets(context)
-        if not planes:
-            self.report({'ERROR'}, "先点「加切割面」")
-            return {'CANCELLED'}
-        if not parts:
-            self.report({'ERROR'}, "选中要切的模型（可以连切割面一起框选）")
-            return {'CANCELLED'}
-        if context.mode != 'OBJECT':
-            bpy.ops.object.mode_set(mode='OBJECT')
-        base = parts[0].get(PART_TAG) or parts[0].name
-        for ob in parts:
-            bake_transform(ob)
-        mn, mx = world_bbox(parts)
-        eps = max(1e-5, max(mx - mn) * 1e-6)
-        warn = []
-        cuts = 0
-        for pl in planes:
-            co = pl.matrix_world.translation.copy()
-            no = (pl.matrix_world.to_3x3() @ Vector((0, 0, 1))).normalized()
-            new_parts = []
-            for ob in parts:
-                res = split(ob, co, no, eps)
-                if res is None:
-                    new_parts.append(ob)
-                    continue
-                a, b, caps, segs = res
-                cuts += 1
-                if p.peg_on:
-                    for c, half in peg_points(caps, segs, no, p.peg_count, p.peg_d / 2):
-                        if half < 0.6:
-                            warn.append("有一处切口太小，没放插销")
-                            continue
-                        if half < p.peg_d / 2 - 1e-6:
-                            warn.append("有插销缩小到 %.1fmm" % (half * 2))
-                        male = peg_mesh(p.peg_shape, half, p.peg_len + 1.0, c + no * ((p.peg_len - 1.0) / 2), no)
-                        mo = temp_object("XM_Peg", male, a)
-                        male.free()
-                        boolean(a, mo, 'UNION')
-                        remove_object(mo)
-                        hl = p.peg_len + p.clearance + 1.0
-                        hole = peg_mesh(p.peg_shape, half + p.clearance, hl,
-                                        c + no * ((p.peg_len + p.clearance - 1.0) / 2), no)
-                        ho = temp_object("XM_Hole", hole, b)
-                        hole.free()
-                        boolean(b, ho, 'DIFFERENCE')
-                        remove_object(ho)
-                new_parts += [a, b]
-            parts = new_parts
-        if cuts == 0:
-            self.report({'WARNING'}, "切割面没有碰到模型")
-            return {'CANCELLED'}
-        for pl in planes:
-            remove_object(pl)
-        parts.sort(key=lambda o: -world_bbox([o])[1].z)
-        for i, ob in enumerate(parts, 1):
-            ob.name = "%s_%02d" % (base, i)
-            ob.data.name = ob.name
-            ob[PART_TAG] = base
-            ob.select_set(True)
-        context.view_layer.objects.active = parts[0]
-        msg = "切成了 %d 块" % len(parts)
-        if warn:
-            msg += "（" + "；".join(sorted(set(warn))) + "）"
-        self.report({'WARNING'} if warn else {'INFO'}, msg)
-        return {'FINISHED'}
-
-
 class XMP_OT_hollow(bpy.types.Operator):
     """把选中的零件掏空，只留一层外壳。太薄的地方自动保持实心"""
     bl_idname = "xmp.hollow"
@@ -1168,7 +909,7 @@ class XMP_PT_main(XMP_PT_base, bpy.types.Panel):
                 col.label(text="⚠ %d 个封闭空腔没开孔（会形成吸盘）" % chk["sealed"], icon='ERROR')
         if obs[0].get("xm_plug"):
             col.label(text="这是孔塞，打印后塞回排液孔", icon='MESH_CYLINDER')
-        lay.label(text="顺序：缩放 → 检查 → 切件 → 掏空 → 排液孔 → 导出")
+        lay.label(text="顺序：缩放 → 检查 → 掏空 → 排液孔 → 导出")
         xm_credit(lay)
 
 
@@ -1210,36 +951,9 @@ class XMP_PT_check(XMP_PT_base, bpy.types.Panel):
         lay.operator("xmp.fix", icon='TOOL_SETTINGS')
 
 
-class XMP_PT_cut(XMP_PT_base, bpy.types.Panel):
-    bl_label = "③ 切件"
-    bl_order = 3
-
-    def draw(self, context):
-        p = context.scene.xmp
-        lay = self.layout
-        row = lay.row(align=True)
-        row.prop(p, "cut_dir", expand=True)
-        lay.operator("xmp.add_cut", icon='MOD_BOOLEAN')
-        n = sum(1 for o in context.scene.objects if o.get(CUT_TAG))
-        lay.label(text="场景里有 %d 个切割面" % n if n else "还没有切割面", icon='INFO')
-        box = lay.box()
-        box.prop(p, "peg_on")
-        col = _split(box.column())
-        col.active = p.peg_on
-        col.row().prop(p, "peg_shape", expand=True)
-        col.prop(p, "peg_count")
-        sub = col.column(align=True)
-        sub.prop(p, "peg_d", text="直径 (mm)")
-        sub.prop(p, "peg_len", text="长度 (mm)")
-        col.prop(p, "clearance", text="公差 (mm)")
-        r = lay.row()
-        r.scale_y = 1.3
-        r.operator("xmp.cut", icon='SCULPTMODE_HLT')
-
-
 class XMP_PT_hollow(XMP_PT_base, bpy.types.Panel):
-    bl_label = "④ 掏空与排液孔"
-    bl_order = 4
+    bl_label = "③ 掏空与排液孔"
+    bl_order = 3
 
     def draw(self, context):
         p = context.scene.xmp
@@ -1266,8 +980,8 @@ class XMP_PT_hollow(XMP_PT_base, bpy.types.Panel):
 
 
 class XMP_PT_export(XMP_PT_base, bpy.types.Panel):
-    bl_label = "⑤ 导出"
-    bl_order = 5
+    bl_label = "④ 导出"
+    bl_order = 4
 
     def draw(self, context):
         p = context.scene.xmp
@@ -1283,8 +997,8 @@ class XMP_PT_export(XMP_PT_base, bpy.types.Panel):
 classes = (
     XMP_Props,
     XMP_OT_scale, XMP_OT_check, XMP_OT_show, XMP_OT_clear_check, XMP_OT_fix,
-    XMP_OT_add_cut, XMP_OT_cut, XMP_OT_hollow, XMP_OT_drain, XMP_OT_export,
-    XMP_PT_main, XMP_PT_scale, XMP_PT_check, XMP_PT_cut, XMP_PT_hollow, XMP_PT_export,
+    XMP_OT_hollow, XMP_OT_drain, XMP_OT_export,
+    XMP_PT_main, XMP_PT_scale, XMP_PT_check, XMP_PT_hollow, XMP_PT_export,
 )
 
 

@@ -179,6 +179,7 @@ a.inv-item:hover,a.inv-item:focus-visible{border-color:var(--or2);background:var
 .flow{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;counter-reset:f}
 .flow li{counter-increment:f;display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;padding:14px;background:var(--card2);border:2px solid var(--line)}
 .flow li::before{content:counter(f);font-family:"Silkscreen",monospace;font-size:22px;color:var(--btnInk);background:var(--or);width:40px;height:40px;display:grid;place-items:center;box-shadow:3px 3px 0 var(--shadow)}
+.flow li:last-child:nth-child(odd){grid-column:1/-1}
 .flow h3{font-size:19px;color:var(--or2)}
 .flow p{margin:4px 0 0;font-size:15px}
 .demo{margin:14px 0 0;border:3px solid var(--line);background:var(--top)}
@@ -200,10 +201,10 @@ a.inv-item:hover,a.inv-item:focus-visible{border-color:var(--or2);background:var
         <canvas width="48" height="48" data-badge="PRINT" aria-hidden="true"></canvas>
         <div>
           <h2 class="en">XM_Print</h2>
-          <div class="ver en">VER 1.2.1</div>
+          <div class="ver en">VER 1.3.0</div>
         </div>
       </div>
-      <p>3D 打印前处理：按高度缩放、检查修复、切件加插销、掏空、防吸盘检测、排液孔和孔塞、分件导出 STL。雕完直接拿去切片，做 GK 不用再手动折腾。</p>
+      <p>3D 打印前处理：按高度缩放、检查修复、掏空、防吸盘检测、排液孔和孔塞、分件导出 STL。在 ZBrush 里切好件，导进来一路处理到能直接切片。</p>
       <div class="stats">
         <div class="stat"><span>类型</span><span>Blender 插件，单个 .py 文件</span></div>
         <div class="stat"><span>Blender</span><span>4.0 以上（5.3 实测）</span></div>
@@ -219,7 +220,6 @@ a.inv-item:hover,a.inv-item:focus-visible{border-color:var(--or2);background:var
       <ol class="flow">
         <li><div><h3>尺寸</h3><p>填目标高度（毫米），一键等比缩放，自动放到打印平台原点。</p></div></li>
         <li><div><h3>检查修复</h3><p>破面标成紫色，太薄的地方从黄到红，越薄越红；估算树脂用量，一键自动修复。</p></div></li>
-        <li><div><h3>切件</h3><p>摆好切割面一键切开、自动封口，加圆柱或方柱插销和插孔，公差可调。</p></div></li>
         <li><div><h3>掏空</h3><p>只留指定壁厚的外壳，太薄放不下内腔的地方自动保持实心。</p></div></li>
         <li><div><h3>防吸盘和排液孔</h3><p>自动找出没开孔的封闭空腔，一键打孔；顺便生成贴合曲面的孔塞，打完塞回去。</p></div></li>
         <li><div><h3>分件导出</h3><p>每个零件一个 STL，自动编号；导出前重新三角化，避免切片软件报破面。</p></div></li>
@@ -227,11 +227,11 @@ a.inv-item:hover,a.inv-item:focus-visible{border-color:var(--or2);background:var
       <figure class="demo pxdemo">
         <div class="pxsteps">
           <div><canvas data-pxs="scale" width="64" height="56" aria-hidden="true"></canvas><span>缩放到目标高度</span></div>
-          <div><canvas data-pxs="cut" width="64" height="56" aria-hidden="true"></canvas><span>切开，加插销</span></div>
+          <div><canvas data-pxs="check" width="64" height="56" aria-hidden="true"></canvas><span>检查，颜色标问题</span></div>
           <div><canvas data-pxs="hollow" width="64" height="56" aria-hidden="true"></canvas><span>掏空，开排液孔</span></div>
           <div><canvas data-pxs="export" width="64" height="56" aria-hidden="true"></canvas><span>每块导出 STL</span></div>
         </div>
-        <figcaption>一个模型从雕完到能打印：缩放 → 切件 → 掏空 → 导出。</figcaption>
+        <figcaption>ZBrush 切好件以后，导进来走一遍：缩放 → 检查 → 掏空 → 导出。</figcaption>
       </figure>
     </div>
   </div>
@@ -667,7 +667,7 @@ document.querySelectorAll('[data-ic]').forEach(cv=>{const [kind,k]=cv.dataset.ic
 
 /* 道具栏：左上角菜单。以后加新工具，在 TOOLS 里加一行就行 */
 const TOOLS=[{name:'XM_Studio',ver:'2.10.3',desc:'一键打光渲染',href:'#xm-studio',badge:'STUDIO',about:'雕刻模型的打光相机。导入模型，一键上材质、打灯、摆机位，出图和转台都交给它。'},
-  {name:'XM_Print',ver:'1.2.1',desc:'3D 打印前处理',href:'#xm-print',badge:'PRINT',about:'GK 打印前的工具箱。缩放、修破面、切件加插销、掏空开孔，最后分件导出 STL。'}];
+  {name:'XM_Print',ver:'1.3.0',desc:'3D 打印前处理',href:'#xm-print',badge:'PRINT',about:'GK 打印前的工具箱。缩放、检查修破面、掏空开孔，最后每个零件导出 STL。'}];
 const LOCKED=1;
 const invBtn=document.getElementById('invBtn'),invMenu=document.getElementById('invMenu');
 document.getElementById('invList').innerHTML=TOOLS.map(t=>`<a class="inv-item" href="${t.href}"${t.cur?' aria-current="page"':''}><span class="cur">▶</span><canvas width="48" height="48" data-badge="${t.badge}" aria-hidden="true"></canvas><span><b>${t.name}</b><small>VER ${t.ver} · ${t.desc}</small></span></a>`).join('')
@@ -722,12 +722,15 @@ function pxDemo(v){
       const X=54,T=10,B=44;P(c,X-3,T,7,1,OR);P(c,X-3,B,7,1,OR);P(c,X,T+1,1,B-T-1,OR);
       for(let k=1;k<=2;k++){P(c,X-k,T+k,2*k+1,1,OR);P(c,X-k,B-k,2*k+1,1,OR);}
       for(let y=T+4;y<B-3;y+=4)P(c,X+1,y,2,1,mix(OR,BG,.4));},
-    cut(c){floor(c,51);const f=blob(32,30,19),cut=32,gap=4;
-      for(let y=0;y<56;y++)for(let x=0;x<64;x++){if(!f(x,y))continue;const L=x<cut,dx=L?-gap:gap;let col=tone(32,30,19,x,y);
-        if(L&&x>=cut-2)col=x===cut-1?face:faceD;if(!L&&x<=cut+1)col=x===cut?face:faceD;P(c,x+dx,y,1,1,col);}
-      // 插销伸出 / 对面的孔
-      P(c,cut-gap,27,4,5,GR);P(c,cut-gap,27,4,1,mix(GR,'#ffffff',.4));P(c,cut+gap,27,2,5,hole);
-      for(let y=12;y<48;y+=3)P(c,cut,y,1,2,mix(OR,BG,.55));},
+    check(c){floor(c,51);const R=19,cx=32,cy=30,f=blob(cx,cy,R);
+      for(let y=0;y<56;y++)for(let x=0;x<64;x++){if(!f(x,y))continue;let col=tone(cx,cy,R,x,y);
+        // 右上角一块薄的地方：越靠边越红
+        const dx=x-(cx+11),dy=y-(cy-11),d=Math.sqrt(dx*dx+dy*dy);if(d<9){const k=d/9;col=k<.33?'#e8321e':k<.66?'#f27a12':'#f5c518';}
+        // 左边一道破面裂缝：紫色
+        const crack=Math.abs(x-(cx-8+Math.round((y-cy)*.35)))<=(y%3?0:1)&&y>cy-10&&y<cy+12;if(crack)col='#9b2ff2';
+        P(c,x,y,1,1,col);}
+      // 标签小点
+      P(c,cx-17,cy-12,3,3,'#9b2ff2');P(c,cx+20,cy-21,3,3,'#e8321e');},
     hollow(c){floor(c,51);const R=19,cx=32,cy=30,f=blob(cx,cy,R),W=64,H=56,m=[];
       for(let y=0;y<H;y++)for(let x=0;x<W;x++)m[y*W+x]=f(x,y)?1:0;
       let d=m.slice(),d1=null;for(let it=0;it<4;it++){const n=d.slice();for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++)if(d[y*W+x]&&!(d[y*W+x-1]&&d[y*W+x+1]&&d[(y-1)*W+x]&&d[(y+1)*W+x]))n[y*W+x]=0;if(it===2)d1=d;d=n;}
@@ -1183,6 +1186,7 @@ document.getElementById('skins').addEventListener('click',()=>setTimeout(()=>{dr
 
 /* 更新日志 */
 const LOG=[
+  ['XM_Print','1.3.0','去掉切件',['切件功能拿掉了：ZBrush 里切更快，切好导进来就行','面板变成四步：尺寸 → 检查与修复 → 掏空与排液孔 → 导出']],
   ['XM_Print','1.2.1','不卡了',['面板显示的尺寸改成算一次存起来，模型改了才重算；大模型选中时侧栏不再卡','画面板时不再写入场景数据']],
   ['XM_Print','1.2.0','颜色标记问题',['「显示破面」改成用顶点色标记：破面那一圈是紫色','「显示太薄」改成从黄到红的颜色：比最小壁厚薄的地方越薄越红，接近下限的是黄色','视图会自动切到顶点色显示；多了「清除标记」按钮，一键恢复原来的样子']],
   ['XM_Print','1.1.1','署名与协议',['文件开头加上作者和 GPL-3.0 协议声明','面板底部显示「免费插件」和官方下载地址','插件设置里多了文档链接，直接跳到官网']],
