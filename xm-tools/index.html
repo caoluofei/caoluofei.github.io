@@ -681,6 +681,7 @@ function invSay(item){if(!item){SAY.el.classList.remove('on');SAY.cur=null;clear
   if(rReduceInv){SAY.txt.textContent=text;return;}let k=0;SAY.txt.textContent='';SAY.t=setInterval(()=>{k++;SAY.txt.textContent=text.slice(0,k);if(k>=text.length)clearInterval(SAY.t);},22);}
 const rReduceInv=matchMedia('(prefers-reduced-motion: reduce)').matches;
 invMenu.addEventListener('pointerover',e=>{const it=e.target.closest('.inv-item');if(it)invSay(it);});
+invMenu.addEventListener('pointerout',e=>{if(e.pointerType==='mouse'&&e.target.closest('.inv-item')&&!(e.relatedTarget&&e.relatedTarget.closest&&e.relatedTarget.closest('.inv-item')))invSay(null);});
 invMenu.addEventListener('focusin',e=>{const it=e.target.closest('.inv-item');if(it)invSay(it);});
 const invSet=open=>{invMenu.hidden=!open;if(!open)invSay(null);invBtn.setAttribute('aria-expanded',open);if(open)invMenu.querySelector('a.inv-item')?.focus();};
 invBtn.addEventListener('click',()=>invSet(invMenu.hidden));
