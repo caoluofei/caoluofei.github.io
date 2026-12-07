@@ -410,6 +410,11 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .r-list .n{color:var(--dim);font-size:11px}.r-list .d{color:var(--dim);font-size:11px}
 .r-list button[aria-current=true]{color:var(--or2);background:color-mix(in srgb,var(--or) 14%,transparent)!important}.r-list button[aria-current=true] .n::before{content:"▶";color:var(--or)}
 .r-list button[aria-current=true] .n{font-size:0}.r-list button[aria-current=true] .n::before{font-size:12px}
+.radio.ff #rNext,.radio.rew #rPrev{transform:translateY(5px);box-shadow:0 1px 0 var(--shadow);background:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.25)) 0 0/100% 4px no-repeat,var(--or);color:var(--btnInk)}
+.radio.ff #rNext small,.radio.rew #rPrev small{color:var(--btnInk)}
+.radio.ff .r-cas,.radio.rew .r-cas{animation:jit .07s steps(2) infinite}
+@keyframes jit{50%{transform:translate(0,1px)}}
+.radio.ff .r-lcd .tt,.radio.rew .r-lcd .tt{animation:led .35s steps(2) infinite}
 .r-note{font-size:11px;color:var(--dim);margin:0}
 @media(max-width:600px){.radio{right:10px;bottom:10px}}
 </style>
@@ -849,10 +854,12 @@ function tsPlayPause(){
 function tsSkip(i,dir){
   if(!tsOK()){rPlay(i);return;}
   if(TS.busy)return;TS.busy=true;
-  const t=SFX.ctx.currentTime+.01,rec=!!TSB.wind,dur=rec?tape.windLen()-.3:.5;rStop();
+  const t=SFX.ctx.currentTime+.01,rec=!!TSB.wind,dur=rec?tape.windLen()-.3:.5,g0=tapePos();rStop();
+  /* 动画：两个卷盘按方向高速转，磁带从当前位置卷到新歌开头；结尾那声“咔”时刹停 */
+  TS.w={dir,t0:performance.now(),dur:(rec?1.42:dur+.06)*1000,g0,g1:i/SONGS.length};RD.box.classList.add(dir>0?'ff':'rew');
   if(rec){tape.tick(t);tape.wind(t+.04);}else{tape.press(t);tape.wind(t+.05,dur);tape.release(t+.06+dur);}
   RD.title.textContent=dir>0?'▶▶ 快进中…':'◀◀ 倒带中…';
-  setTimeout(()=>{TS.busy=false;rPlay(i,.12);},(dur+.12)*1000);
+  setTimeout(()=>{TS.busy=false;TS.w=null;TS.spd=0;RD.box.classList.remove('ff','rew');rPlay(i,.12);},(dur+.12)*1000);
 }
 
 /* 界面 */
@@ -863,14 +870,17 @@ RD.list.innerHTML=SONGS.map((s,i)=>`<li><button type="button" data-i="${i}"><spa
 RD.vol.innerHTML=Array.from({length:5},(_,i)=>`<button type="button" data-v="${i+1}" aria-label="音量 ${i+1}"></button>`).join('');
 function fmt(sec){sec=Math.max(0,Math.round(sec));return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}
 let reelA=0;
+/* 整盘磁带当作一卷混音带：每首歌占一段，卷盘大小跟着在整卷里的位置走 */
+function tapePos(){const S=SONGS[R.i],tot=songBeats(S)*60/S.bpm,c=SFX.ctx;
+  if(TS.w){const u=Math.min(1,(performance.now()-TS.w.t0)/TS.w.dur),e=u<.5?2*u*u:1-2*(1-u)*(1-u);return TS.w.g0+(TS.w.g1-TS.w.g0)*e;}
+  const p=R.on&&c?Math.min(1,Math.max(0,(c.currentTime-R.start)/tot)):0;return (R.i+p)/SONGS.length;}
 function drawCas(){
   /* 160×100 像素磁带：斜面外壳、螺丝、条纹标签、透明窗口（磁带量随进度变化）、带齿轮毂、底部导带区 */
   const cv=RD.cas,c=cv.getContext('2d'),cs=getComputedStyle(document.documentElement),V=n=>cs.getPropertyValue('--'+n).trim();
   const P=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
   const OR=V('or'),OR2=V('or2'),TOP=V('top'),INK=V('ink'),GR=V('gr');
   const base=OR,hi=shade(OR,.35),lo=shade(OR,-.3),lo2=shade(OR,-.5),label=shade(INK,-.05),tape=shade(OR,-.72);
-  const S=SONGS[R.i],tot=songBeats(S)*60/S.bpm,ctx2=SFX.ctx;
-  const prog=R.on&&ctx2?Math.min(1,Math.max(0,(ctx2.currentTime-R.start)/tot)):0;
+  const prog=tapePos();
   c.clearRect(0,0,160,100);
   // 外壳 + 斜面
   P(2,2,156,96,TOP);P(3,3,154,94,base);
@@ -893,7 +903,8 @@ function drawCas(){
   disc(58,lr-1.5,shade(tape,.12));disc(102,rr-1.5,shade(tape,.12));
   for(const cx of [58,102]){
     disc(cx,5.5,'#e8e8e0');disc(cx,2.5,TOP);
-    for(let k=0;k<6;k++){const a=reelA+k*Math.PI/3;P(Math.round(cx+Math.cos(a)*4.2-.5),Math.round(cy+Math.sin(a)*4.2-.5),2,2,TOP);}
+    if(Math.abs(TS.spd||0)>.45){c.globalAlpha=.5;for(let k=0;k<12;k++){const a=reelA+k*Math.PI/6+Math.random()*.3;P(Math.round(cx+Math.cos(a)*4.2-.5),Math.round(cy+Math.sin(a)*4.2-.5),2,2,TOP);}c.globalAlpha=1;}
+    else for(let k=0;k<6;k++){const a=reelA+k*Math.PI/3;P(Math.round(cx+Math.cos(a)*4.2-.5),Math.round(cy+Math.sin(a)*4.2-.5),2,2,TOP);}
   }
   P(wx,wy,ww,1,shade(TOP,.25));
   for(let i=0;i<8;i++)P(wx+6+i,wy+2+i,1,1,'rgba(255,255,255,.18)');
@@ -914,7 +925,10 @@ function rUI(full){
   RD.time.textContent=fmt(el)+' / '+fmt(tot);RD.bar.style.width=(tot?el/tot*100:0)+'%';
 }
 const rReduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-(function anim(){if(R.on&&!rReduce)reelA+=.12;if(!RD.panel.hidden)drawCas();requestAnimationFrame(anim);})();
+(function anim(){
+  if(TS.w){const u=(performance.now()-TS.w.t0)/TS.w.dur;TS.spd=u>=1?0:TS.w.dir*.95*Math.min(1,u/.15)*(u>.88?(1-u)/.12:1);if(!rReduce)reelA+=TS.spd;
+    const g=tapePos()*SONGS.length,k=Math.min(SONGS.length-1,Math.floor(g));RD.time.textContent=(TS.w.dir>0?'▶▶ ':'◀◀ ')+String(k+1).padStart(2,'0')+' / '+String(SONGS.length).padStart(2,'0');RD.bar.style.width=Math.max(0,Math.min(1,g-k))*100+'%';}
+  else if(R.on&&!rReduce)reelA+=.12;if(!RD.panel.hidden)drawCas();requestAnimationFrame(anim);})();
 rUI(true);
 RD.fab.addEventListener('click',()=>{const open=RD.panel.hidden;if(tsOK())tape.lid(SFX.ctx.currentTime+.01,open);RD.panel.hidden=!open;RD.fab.setAttribute('aria-expanded',open);RD.box.classList.toggle('open',open);if(open)drawCas();});
 document.getElementById('rMin').addEventListener('click',()=>{if(tsOK())tape.lid(SFX.ctx.currentTime+.01,false);RD.panel.hidden=true;RD.fab.setAttribute('aria-expanded','false');RD.box.classList.remove('open');RD.fab.focus();});
