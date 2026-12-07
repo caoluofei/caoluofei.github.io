@@ -13,7 +13,7 @@
 bl_info = {
     "name": "XM_Pixel",
     "author": "XM",
-    "version": (0, 6, 0),
+    "version": (0, 6, 1),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Pixel",
     "description": "把模型渲染成像素画：小分辨率、限定调色板、抖动、描边，可以一次出 4 / 8 个方向的精灵表，也能出定格动画 GIF",
@@ -1086,6 +1086,172 @@ class XMPX_OT_anim(bpy.types.Operator):
 
 # ---------------------------------------------------------------- 面板
 
+# ---------------------------------------------------------------- 像素图标（跟 XM_Studio 的界面风格走）
+# XM_Studio 切到 EVA / CANDY / GB 风格时，这里也换成同一套像素图标；Studio 没装或是原版风格就用 Blender 自带图标。
+
+PX_STYLE = {
+    'EVA': dict(main='#ff6a00', acc='#1a1a1a', bg='#000000', text='#ff6a00',
+                shadow='#5a1e00', stripe=('#ff6a00', '#000000'), sub='#39ff14', gb=False),
+    'CANDY': dict(main='#ff8fc0', acc='#fff0f7', bg='#3d2f5c', text='#ffd6ea',
+                  shadow='#ff5fa2', stripe=('#8ff0d0', '#3d2f5c'), sub='#8ff0d0', gb=False),
+    'GB': dict(main='#a9bd8c', acc='#3a4733', bg='#3a4733', text='#a9bd8c',
+               shadow='#161c16', stripe=('#6f8650', '#3a4733'), sub='#a9bd8c', gb=True),
+}
+_PX_HEAD = {
+    # 相机、输出跟 XM_Studio 同一张图
+    'camera': ["................", "................", ".....####.......", "....######......",
+               ".##############.", ".#++++++++#####.", ".#+++####++++##.", ".#++##++##+++##.",
+               ".#++#++++#+++##.", ".#++#++++#+++##.", ".#++##++##+++##.", ".#+++####++++##.",
+               ".##############.", "................", "................", "................"],
+    'output': ["................", ".##############.", ".#++++++++++++#.", ".#+++++++++#++#.",
+               ".#++++++++###+#.", ".#+++++++++#++#.", ".#+++#++++++++#.", ".#++###+++++++#.",
+               ".#+#####++#+++#.", ".##########+#+#.", ".#############+#", ".##############.",
+               "................", "................", "................", "................"],
+    'size': ["................", ".##############.", ".#++##++##++##+#", ".#++##++##++##+#",
+             ".###++##++##++##", ".###++##++##++##", ".#++##++##++##+#", ".#++##++##++##+#",
+             ".###++##++##++##", ".###++##++##++##", ".#++##++##++##+#", ".#++##++##++##+#",
+             ".###++##++##++##", ".##############.", "................", "................"],
+    'color': ["................", ".....######.....", "...##++++++##...", "..#++##++++++#..",
+              ".#+++##++##+++#.", ".#++++++++##++#.", "#++##+++++++++#.", "#++##++++###++#.",
+              "#+++++++#...#+#.", "#+++++++#...#+#.", ".#++##++###++#..", ".#++##+++++++#..",
+              "..#+++++++++#...", "...##+++++##....", ".....#####......", "................"],
+}
+_PX_FONT = {
+    'X': ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
+    'M': ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
+    'P': ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
+    'I': ["11111", "00100", "00100", "00100", "00100", "00100", "11111"],
+    'E': ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+    'L': ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
+}
+_GB4 = ['#161c16', '#3a4733', '#6f8650', '#a9bd8c']
+_PCOLL = {}
+
+
+def _hx(c):
+    c = c.lstrip('#')
+    return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+
+
+def _grid(w, h, fill=(0, 0, 0, 0)):
+    return [[fill] * w for _ in range(h)]
+
+
+def _px_text(g, x, y, text, col, s, shadow=None):
+    for ch in text:
+        for gy, row in enumerate(_PX_FONT[ch]):
+            for gx, b in enumerate(row):
+                if b != '1':
+                    continue
+                for yy in range(s):
+                    for xx in range(s):
+                        if shadow is not None:
+                            px_, py_ = x + gx * s + xx + s, y + gy * s + yy + s
+                            if 0 <= px_ < len(g[0]) and 0 <= py_ < len(g):
+                                g[py_][px_] = shadow
+                for yy in range(s):
+                    for xx in range(s):
+                        g[y + gy * s + yy][x + gx * s + xx] = col
+        x += 6 * s
+
+
+def _px_head(key, main, acc):
+    g = _grid(16, 16)
+    for y, row in enumerate(_PX_HEAD[key]):
+        for x, ch in enumerate(row):
+            if ch == '#':
+                g[y][x] = main
+            elif ch == '+':
+                g[y][x] = acc
+    return g
+
+
+def _px_badge(st):
+    """48×48 方形徽章：上下警示条纹 + 大字 XM + 小字 PIXEL（跟 XM_Studio 的徽章一套）"""
+    n = 48
+    g = _grid(n, n, _hx(st['bg']))
+    a, b = _hx(st['stripe'][0]), _hx(st['stripe'][1])
+    for y in list(range(0, 5)) + list(range(n - 5, n)):
+        for x in range(n):
+            g[y][x] = a if ((x + y) // 4) % 2 == 0 else b
+    _px_text(g, (n - 33) // 2, 9, "XM", _hx(st['text']), 3, _hx(st['shadow']))
+    _px_text(g, (n - 29) // 2, 35, "PIXEL", _hx(st['sub']), 1)
+    return g
+
+
+def _to_gb(g):
+    pal = [_hx(c) for c in _GB4]
+    return [[c if c[3] == 0 else pal[min(3, int((0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 255 * 4.0))]
+             for c in row] for row in g]
+
+
+def _flat(g, s):
+    h, w = len(g), len(g[0])
+    out = []
+    for y in range(h * s - 1, -1, -1):
+        row = g[y // s]
+        for x in range(w * s):
+            c = row[x // s]
+            out.extend((c[0] / 255.0, c[1] / 255.0, c[2] / 255.0, c[3] / 255.0))
+    return out, (w * s, h * s)
+
+
+def _px_store(pc, name, g, icon_s, image_s):
+    pr = pc.new(name)
+    data, size = _flat(g, icon_s)
+    pr.icon_size = size
+    pr.icon_pixels_float = data
+    data, size = _flat(g, image_s)
+    pr.image_size = size
+    pr.image_pixels_float = data
+    for attr in ('is_icon_custom', 'is_image_custom'):
+        try:
+            setattr(pr, attr, True)
+        except Exception:
+            pass
+
+
+def ui_style():
+    """读 XM_Studio 设置里的界面风格；没装 Studio 就当原版"""
+    try:
+        for k, ad in bpy.context.preferences.addons.items():
+            if k.split(".")[-1] == "xm_studio" and ad.preferences:
+                return ad.preferences.ui_style
+    except Exception:
+        pass
+    return 'BLENDER'
+
+
+def px_icon(name):
+    style = ui_style()
+    if style not in PX_STYLE:
+        return 0
+    try:
+        if style not in _PCOLL:
+            import bpy.utils.previews
+            st = PX_STYLE[style]
+            pc = bpy.utils.previews.new()
+            fix = _to_gb if st['gb'] else (lambda g: g)
+            main, acc = _hx(st['main']), _hx(st['acc'])
+            for k in _PX_HEAD:
+                _px_store(pc, "head_" + k, fix(_px_head(k, main, acc)), 2, 4)
+            _px_store(pc, "badge", fix(_px_badge(st)), 1, 3)
+            _PCOLL[style] = pc
+        pr = _PCOLL[style].get(name)
+        return pr.icon_id if pr else 0
+    except Exception as e:
+        print("XM_Pixel 像素图标生成失败：", e)
+        return 0
+
+
+def head_icon(layout, key, fallback):
+    iv = px_icon("head_" + key)
+    if iv:
+        layout.label(icon_value=iv)
+    else:
+        layout.label(icon=fallback)
+
+
 def _split(layout):
     layout.use_property_split = True
     layout.use_property_decorate = False
@@ -1126,6 +1292,20 @@ class XMPX_PT_main(XMPX_PT_base, bpy.types.Panel):
     def draw(self, context):
         p = context.scene.xm_pixel
         lay = self.layout
+        badge = px_icon("badge")
+        if badge:
+            row = lay.row()
+            row.template_icon(icon_value=badge, scale=4.2)
+            col = row.column(align=True)
+            col.scale_y = 2.1
+        else:
+            col = lay.column(align=True)
+            col.scale_y = 1.5
+        if p.mode == 'ANIM':
+            col.operator("xmpx.anim", text="生成动画", icon='RENDER_ANIMATION')
+        else:
+            col.operator("xmpx.render", text="生成像素图", icon='RENDER_RESULT')
+        col.operator("xmpx.open", text="打开文件夹", icon='FILE_FOLDER')
         box = lay.box()
         ow, oh = out_size(context.scene)
         if p.cam_src == 'PIXEL':
@@ -1141,7 +1321,7 @@ class XMPX_PT_camera(XMPX_PT_base, bpy.types.Panel):
     bl_order = 1
 
     def draw_header(self, context):
-        self.layout.label(icon='CAMERA_DATA')
+        head_icon(self.layout, "camera", 'CAMERA_DATA')
 
     def draw(self, context):
         p = context.scene.xm_pixel
@@ -1168,7 +1348,7 @@ class XMPX_PT_size(XMPX_PT_base, bpy.types.Panel):
     bl_order = 2
 
     def draw_header(self, context):
-        self.layout.label(icon='MESH_GRID')
+        head_icon(self.layout, "size", 'MESH_GRID')
 
     def draw(self, context):
         p = context.scene.xm_pixel
@@ -1209,7 +1389,7 @@ class XMPX_PT_color(XMPX_PT_base, bpy.types.Panel):
     bl_order = 3
 
     def draw_header(self, context):
-        self.layout.label(icon='COLOR')
+        head_icon(self.layout, "color", 'COLOR')
 
     def draw(self, context):
         p = context.scene.xm_pixel
@@ -1281,7 +1461,7 @@ class XMPX_PT_output(XMPX_PT_base, bpy.types.Panel):
     bl_order = 4
 
     def draw_header(self, context):
-        self.layout.label(icon='RENDER_STILL')
+        head_icon(self.layout, "output", 'RENDER_STILL')
 
     def draw(self, context):
         p = context.scene.xm_pixel
@@ -1357,6 +1537,9 @@ def unregister():
         bpy.utils.previews.remove(_PREVIEWS["coll"])
         _PREVIEWS["coll"] = None
     _PREVIEWS["items"] = []
+    for pc in _PCOLL.values():
+        bpy.utils.previews.remove(pc)
+    _PCOLL.clear()
     del bpy.types.Scene.xm_pixel
     for c in reversed(classes):
         bpy.utils.unregister_class(c)
