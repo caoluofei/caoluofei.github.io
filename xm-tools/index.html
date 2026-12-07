@@ -207,6 +207,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 #tetBox:focus{outline:none}
 .tet-head{display:flex;align-items:center;gap:12px}
 .tet-head h2{font-family:"Silkscreen",monospace;font-size:24px;color:var(--or);margin:0}
+.tet-snd{margin-left:auto}.tet-snd[aria-pressed=false]{color:var(--dim);border-color:var(--line);text-decoration:line-through}
+.tet-snd+.tet-x{margin-left:0}
 .tet-x{margin-left:auto;font:inherit;font-size:20px;width:44px;height:44px;background:var(--top);color:var(--or2);border:3px solid var(--or);cursor:pointer}
 .tet-main{display:grid;grid-template-columns:auto 150px;gap:14px;align-items:start}
 .tet-board{position:relative;border:4px solid var(--or);background:var(--top);line-height:0}
@@ -228,7 +230,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 </style>
 <div class="tet" id="tet" hidden role="dialog" aria-modal="true" aria-labelledby="tetTitle">
   <div class="tet-box px" id="tetBox" tabindex="-1">
-    <div class="tet-head"><h2 id="tetTitle">XM_TETRIS</h2><button class="tet-x" id="tetClose" type="button" aria-label="关闭游戏">✕</button></div>
+    <div class="tet-head"><h2 id="tetTitle">XM_TETRIS</h2><button class="tet-x tet-snd" id="tetSnd" type="button" aria-pressed="true" aria-label="音乐和音效">♪</button><button class="tet-x" id="tetClose" type="button" aria-label="关闭游戏">✕</button></div>
     <div class="tet-main">
       <div class="tet-board"><canvas id="tetCv" width="240" height="480" aria-label="俄罗斯方块游戏画面"></canvas>
         <div class="tet-over" id="tetOver" hidden></div></div>
@@ -238,7 +240,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
         <div class="tet-stat"><span>行数</span><b id="tetLines">0</b></div>
         <div class="tet-stat"><span>等级</span><b id="tetLevel">1</b></div>
         <div class="tet-stat"><span>最高分</span><b id="tetBest">0</b></div>
-        <div class="tet-help">← → 移动　↓ 加速<br>↑ / X 旋转　Z 反转<br>空格 直接落下<br>P 暂停　Esc 关闭</div>
+        <div class="tet-help">← → 移动　↓ 加速<br>↑ / X 旋转　Z 反转<br>空格 直接落下<br>P 暂停　Esc 关闭<br>♪ BGM《货郎》</div>
       </div>
     </div>
     <div class="tet-pad" aria-label="触屏按键">
@@ -325,7 +327,7 @@ const EVA={bg:'#000000',s1:'#ff6a00',s2:'#000000',text:'#ff6a00',shadow:'#5a1e00
 const SFX={ctx:null,on:true};
 try{SFX.on=localStorage.getItem('xm_sfx')!=='off';}catch(e){}
 const sndBtn=document.getElementById('snd');
-const showSnd=()=>{sndBtn.setAttribute('aria-pressed',SFX.on);sndBtn.textContent=SFX.on?'♪ 音效 开':'♪ 音效 关';};
+const showSnd=()=>{sndBtn.setAttribute('aria-pressed',SFX.on);sndBtn.textContent=SFX.on?'♪ 音效 开':'♪ 音效 关';const t=document.getElementById('tetSnd');if(t)t.setAttribute('aria-pressed',SFX.on);};
 showSnd();
 function ac(){if(!SFX.ctx){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;SFX.ctx=new C();}if(SFX.ctx.state==='suspended')SFX.ctx.resume();return SFX.ctx;}
 function tone(f,t0,dur,{type='square',vol=.06,to=null}={}){
@@ -432,13 +434,13 @@ function lock(){
   let n=0;for(let y=TH-1;y>=0;y--){if(G.b[y].every(v=>v>=0)){G.b.splice(y,1);G.b.unshift(Array(TW).fill(-1));n++;y++;}}
   if(n){G.lines+=n;G.score+=[0,100,300,500,800][n]*G.level;G.level=1+Math.floor(G.lines/10);sfx(n===4?'tetris':'line');}else sfx('land');
   G.p=G.n;G.n=newPiece();G.lockT=0;G.resets=0;G.acc=0;
-  if(hit(G.p)){G.over=true;sfx('over');if(G.score>best){best=G.score;try{localStorage.setItem('xm_tetris_best',best);}catch(e){}}
+  if(hit(G.p)){G.over=true;musicStop();sfx('over');if(G.score>best){best=G.score;try{localStorage.setItem('xm_tetris_best',best);}catch(e){}}
     T.over.innerHTML='<div><b>GAME OVER</b>得分 '+G.score+'<br>按 Enter 或点这里重来</div>';T.over.hidden=false;}
   hud();
 }
 function act(k){
-  if(!G||G.over){if(k==='enter'||k==='tap'){reset();draw();}return;}
-  if(k==='pause'){G.pause=!G.pause;T.over.innerHTML='<div><b>PAUSE</b>按 P 继续</div>';T.over.hidden=!G.pause;return;}
+  if(!G||G.over){if(k==='enter'||k==='tap'){reset();draw();M.mi=M.bi=0;musicSync();}return;}
+  if(k==='pause'){G.pause=!G.pause;T.over.innerHTML='<div><b>PAUSE</b>按 P 继续</div>';T.over.hidden=!G.pause;musicSync();return;}
   if(G.pause)return;
   const slid=()=>{if(hit(G.p,0,1)&&G.resets<15){G.lockT=0;G.resets++;}};
   if(k==='left'&&!hit(G.p,-1)){G.p.x--;sfx('move');slid();}
@@ -471,8 +473,8 @@ function loop(t){
     draw();}
   if(G)G.last=t;T.raf=requestAnimationFrame(loop);
 }
-function openTet(){T.open=true;T.el.hidden=false;document.body.style.overflow='hidden';if(!G||G.over)reset();else{G.pause=false;T.over.hidden=true;}G.last=0;draw();$t('tetBox').focus();sfx('power');T.raf=requestAnimationFrame(loop);}
-function closeTet(){Object.keys(held).forEach(holdStop);T.open=false;T.el.hidden=true;document.body.style.overflow='';cancelAnimationFrame(T.raf);$t('playBtn').focus();}
+function openTet(){T.open=true;T.el.hidden=false;document.body.style.overflow='hidden';if(!G||G.over)reset();else{G.pause=false;T.over.hidden=true;}G.last=0;draw();$t('tetBox').focus();sfx('power');T.raf=requestAnimationFrame(loop);setTimeout(musicSync,450);}
+function closeTet(){Object.keys(held).forEach(holdStop);T.open=false;musicStop();T.el.hidden=true;document.body.style.overflow='';cancelAnimationFrame(T.raf);$t('playBtn').focus();}
 $t('playBtn').addEventListener('click',openTet);
 $t('tetClose').addEventListener('click',closeTet);
 T.el.addEventListener('click',e=>{if(e.target===T.el)closeTet();});
@@ -490,6 +492,35 @@ window.addEventListener('blur',()=>Object.keys(held).forEach(holdStop));
 document.querySelectorAll('.tet-pad button').forEach(b=>{let iv=0;const k=b.dataset.k,stop=()=>{clearInterval(iv);iv=0;};
   b.addEventListener('pointerdown',e=>{e.preventDefault();if(REP[k])holdStart(k);else act(k);});
   ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>{if(REP[k])holdStop(k);}));});
+
+/* 背景音乐：8bit《货郎》(Korobeiniki，19 世纪俄罗斯民歌)。主旋律 25% 脉冲波，低音三角波，Web Audio 实时排程 */
+const NOTE=n=>{if(n==='r')return 0;const m=n.match(/^([A-G])(#?)(\d)$/),st={C:0,D:2,E:4,F:5,G:7,A:9,B:11}[m[1]]+(m[2]?1:0);return 440*Math.pow(2,((+m[3]+1)*12+st-69)/12);};
+const SONG_A=[['E5',1],['B4',.5],['C5',.5],['D5',1],['C5',.5],['B4',.5],['A4',1],['A4',.5],['C5',.5],['E5',1],['D5',.5],['C5',.5],
+  ['B4',1.5],['C5',.5],['D5',1],['E5',1],['C5',1],['A4',1],['A4',1],['r',1],
+  ['r',.5],['D5',1],['F5',.5],['A5',1],['G5',.5],['F5',.5],['E5',1.5],['C5',.5],['E5',1],['D5',.5],['C5',.5],
+  ['B4',1],['B4',.5],['C5',.5],['D5',1],['E5',1],['C5',1],['A4',1],['A4',1],['r',1]];
+const SONG_B=[['E5',2],['C5',2],['D5',2],['B4',2],['C5',2],['A4',2],['G#4',2],['B4',2],
+  ['E5',2],['C5',2],['D5',2],['B4',2],['C5',1],['E5',1],['A5',2],['G#5',4]];
+const MELODY=[...SONG_A,...SONG_A,...SONG_B];
+const BASS_A=['E','A','E','A','D','C','E','A'],BASS_B=['A','E','A','E','A','E','A','E'];
+const BASS=[...BASS_A,...BASS_A,...BASS_B].flatMap(r=>Array.from({length:8},(_,i)=>[r+(i%2?'3':'2'),.5]));
+const M={on:false,gain:null,timer:0,mi:0,bi:0,mt:0,bt:0,wave:null};
+function pulseWave(c){if(M.wave)return M.wave;const N=32,re=new Float32Array(N+1),im=new Float32Array(N+1),d=.25;for(let n=1;n<=N;n++)re[n]=2/(n*Math.PI)*Math.sin(n*Math.PI*d);return M.wave=c.createPeriodicWave(re,im);}
+function mnote(c,f,t,dur,kind){if(!f)return;const o=c.createOscillator(),g=c.createGain();
+  if(kind==='lead')o.setPeriodicWave(pulseWave(c));else o.type='triangle';
+  o.frequency.setValueAtTime(f,t);const v=kind==='lead'?.05:.07,len=dur*.88;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.005);g.gain.setValueAtTime(v*.8,t+len*.6);g.gain.linearRampToValueAtTime(0,t+len);
+  o.connect(g).connect(M.gain);o.start(t);o.stop(t+len+.02);}
+function beatSec(){const lv=G?G.level:1;return 60/Math.min(220,150+(lv-1)*7);}
+function musicTick(){const c=SFX.ctx;if(!c||!M.on)return;const ahead=c.currentTime+.18,bs=beatSec();
+  while(M.mt<ahead){const [n,d]=MELODY[M.mi];mnote(c,NOTE(n),M.mt,d*bs,'lead');M.mt+=d*bs;M.mi=(M.mi+1)%MELODY.length;}
+  while(M.bt<ahead){const [n,d]=BASS[M.bi];mnote(c,NOTE(n),M.bt,d*bs,'bass');M.bt+=d*bs;M.bi=(M.bi+1)%BASS.length;}}
+function musicStart(){if(M.on||!SFX.on)return;const c=ac();if(!c)return;M.on=true;M.gain=c.createGain();M.gain.gain.value=1;M.gain.connect(c.destination);
+  M.mt=M.bt=c.currentTime+.12;M.timer=setInterval(musicTick,25);musicTick();}
+function musicStop(){if(!M.on)return;M.on=false;clearInterval(M.timer);const c=SFX.ctx,g=M.gain;if(c&&g){g.gain.setTargetAtTime(0,c.currentTime,.03);setTimeout(()=>g.disconnect(),200);}M.gain=null;}
+const musicSync=()=>{if(T.open&&G&&!G.over&&!G.pause&&SFX.on)musicStart();else musicStop();};
+sndBtn.addEventListener('click',()=>setTimeout(musicSync,0));
+document.getElementById('tetSnd').addEventListener('click',()=>sndBtn.click());
 
 /* 更新日志 */
 const LOG=[
