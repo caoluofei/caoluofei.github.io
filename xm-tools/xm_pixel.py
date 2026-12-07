@@ -13,7 +13,7 @@
 bl_info = {
     "name": "XM_Pixel",
     "author": "XM",
-    "version": (0, 4, 1),
+    "version": (0, 4, 2),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Pixel",
     "description": "把模型渲染成像素画：小分辨率、限定调色板、抖动、描边，可以一次出 4 / 8 个方向的精灵表",
@@ -1165,7 +1165,9 @@ class XMPX_PT_main(bpy.types.Panel):
 
         box = lay.box()
         box.label(text="③ 颜色", icon='COLOR')
-        box.template_icon_view(p, "palette", show_labels=True, scale=5.0, scale_popup=4.0)
+        icons = lambda: box.template_icon_view(p, "palette", show_labels=True, scale=5.0, scale_popup=4.0)
+        if p.palette != 'CUSTOM':
+            icons()
         if p.palette == 'AUTO':
             box.prop(p, "auto_colors")
         elif p.palette == 'CUSTOM':
@@ -1180,6 +1182,7 @@ class XMPX_PT_main(bpy.types.Panel):
             row = box.row(align=True)
             row.operator("xmpx.color_add", icon='ADD')
             row.operator_menu_enum("xmpx.custom_from", "key", text="从调色板复制", icon='DUPLICATE')
+            icons()   # 自定义时预览图放在颜色下面：取色弹窗往上开，不会挡住
         else:
             box.label(text="%s · %d 色" % (PALETTES[p.palette][0], len(PALETTES[p.palette][1])), icon='INFO')
         box.prop(p, "dither", slider=True)
