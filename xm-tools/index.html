@@ -37,6 +37,10 @@ a{color:var(--or2)}
 .nav{margin-left:auto;display:flex;gap:4px;flex-wrap:wrap}
 .nav a{font-family:"DotGothic16",sans-serif;color:var(--ink);text-decoration:none;padding:10px 12px;min-height:44px;display:flex;align-items:center}
 .nav a:hover{color:#000;background:var(--or)}
+.snd{font:inherit;font-family:"DotGothic16",sans-serif;min-height:44px;padding:8px 12px;margin-left:6px;background:#000;color:var(--gr);border:2px solid var(--gr);cursor:pointer}
+.snd[aria-pressed=false]{color:#777;border-color:#444}
+#heroLogo{cursor:pointer}
+@media(max-width:600px){.top .wrap{gap:6px 10px}.snd{order:2;margin-left:auto}.nav{order:3;width:100%;margin-left:0;justify-content:space-between}.nav a{padding:8px 6px}}
 .stripe{height:12px;background:repeating-linear-gradient(-45deg,var(--or) 0 10px,#000 10px 20px)}
 </style>
 <header class="top">
@@ -45,6 +49,7 @@ a{color:var(--or2)}
     <nav class="nav" aria-label="页面导航">
       <a href="#xm-studio">XM_Studio</a><a href="#install">安装</a><a href="#log">更新日志</a>
     </nav>
+    <button class="snd" id="snd" type="button" aria-pressed="true">♪ 音效 开</button>
   </div>
 </header>
 
@@ -265,6 +270,36 @@ badge(document.getElementById('logo'),EVA);
 heroLogo(document.getElementById('heroLogo'),'XM_TOOLS');
 badge(document.getElementById('badge'),EVA);
 
+
+/* 8bit 音效：Web Audio 实时合成方波/三角波，不用音频文件 */
+const SFX={ctx:null,on:true};
+try{SFX.on=localStorage.getItem('xm_sfx')!=='off';}catch(e){}
+const sndBtn=document.getElementById('snd');
+const showSnd=()=>{sndBtn.setAttribute('aria-pressed',SFX.on);sndBtn.textContent=SFX.on?'♪ 音效 开':'♪ 音效 关';};
+showSnd();
+function ac(){if(!SFX.ctx){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;SFX.ctx=new C();}if(SFX.ctx.state==='suspended')SFX.ctx.resume();return SFX.ctx;}
+function tone(f,t0,dur,{type='square',vol=.06,to=null}={}){
+  const c=ac();if(!c)return;const o=c.createOscillator(),g=c.createGain(),t=c.currentTime+t0;
+  o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+dur);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(g).connect(c.destination);o.start(t);o.stop(t+dur+.02);
+}
+const play={
+  blip:()=>tone(1320,0,.035,{vol:.025}),
+  select:()=>{tone(660,0,.06);tone(990,.06,.08);},
+  coin:()=>{tone(988,0,.08,{vol:.07});tone(1319,.08,.35,{vol:.07});},
+  power:()=>[523,659,784,1047,1319,1568].forEach((f,i)=>tone(f,i*.055,.09,{vol:.05})),
+  off:()=>tone(440,0,.12,{type:'triangle',vol:.08,to:220}),
+};
+let lastBlip=0;
+const sfx=n=>{if(!SFX.on)return;if(n==='blip'){const now=performance.now();if(now-lastBlip<70)return;lastBlip=now;}try{play[n]();}catch(e){}};
+sndBtn.addEventListener('click',()=>{SFX.on=!SFX.on;try{localStorage.setItem('xm_sfx',SFX.on?'on':'off');}catch(e){}showSnd();if(SFX.on)play.select();else{const o=SFX.on;SFX.on=true;play.off();SFX.on=o;}});
+document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&e.target.closest('.btn,.nav a,.logo,.log summary,.feat,.skin'))sfx('blip');});
+document.addEventListener('click',e=>{
+  if(e.target.closest('#dl'))sfx('coin');
+  else if(e.target.closest('#heroLogo'))sfx('power');
+  else if(e.target.closest('.nav a,.logo,.log summary'))sfx('select');
+});
 
 /* 功能格子 */
 const HEAD={light:["......####......","....##++++##....","...#++++++++#...","...#++++++++#...","....#++++++#....",".....#++++#.....",".....######.....","......####......"],
