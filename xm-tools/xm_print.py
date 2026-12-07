@@ -1,10 +1,10 @@
 bl_info = {
     "name": "XM_Print",
     "author": "XM",
-    "version": (1, 0, 0),
+    "version": (1, 1, 0),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Print",
-    "description": "3D 打印前处理：按高度缩放、检查修复、切件加插销、掏空、排液孔、分件导出 STL",
+    "description": "3D 打印前处理：按高度缩放、检查修复、切件加插销、掏空、防吸盘检测、排液孔和孔塞、分件导出 STL",
     "category": "Mesh",
 }
 
@@ -216,6 +216,29 @@ def safe_name(s):
 
 # ---------------------------------------------------------------- 检查
 
+def sealed_cavities(ob):
+    """找出没有排液孔的封闭空腔。
+    掏空后内壁的法线朝向空腔，所以单独算它的有向体积是负数；
+    打通排液孔以后内壁和外壳连成一块，就不再单独存在。"""
+    bm = bm_of(ob)
+    bm.transform(ob.matrix_world)
+    bm.verts.index_update()
+    out = []
+    for comp in components(bm):
+        vs = set(v.index for v in comp)
+        faces = {f for v in comp for f in v.link_faces}
+        vol = 0.0
+        for f in faces:
+            co = [v.co for v in f.verts]
+            for i in range(1, len(co) - 1):
+                vol += co[0].dot(co[i].cross(co[i + 1])) / 6.0
+        if vol < 0:
+            low = min(comp, key=lambda v: v.co.z).co.copy()
+            out.append({"vol": -vol, "low": low, "verts": vs})
+    bm.free()
+    return out
+
+
 def analyse(ob, min_thick, sample_max=60000):
     """破面（非流形边）、开口边、松散点、太薄的面、体积。"""
     bm = bm_of(ob)
@@ -247,8 +270,9 @@ def analyse(ob, min_thick, sample_max=60000):
     except Exception:
         vol = 0.0
     bm.free()
+    sealed = sealed_cavities(ob) if ob.get("xm_hollow") else []
     return dict(nonman=nonman, holes=holes, loose=loose, thin=thin, thin_ratio=thin_ratio,
-                vol=vol, faces=len(ob.data.polygons))
+                vol=vol, faces=len(ob.data.polygons), sealed=len(sealed))
 
 
 def select_in_edit(context, ob, faces=None, edges=None):
@@ -419,6 +443,42 @@ def hollow(ob, wall, context):
     return True
 
 
+# ---------------------------------------------------------------- 排液孔和孔塞
+
+def drill(ob, start, direction, length, r, plug, clearance, n_plug):
+    """从 start 沿 direction 打一个圆孔。plug=True 时先把要挖掉的那块壁做成塞子：
+    用比孔小一圈的圆柱跟零件取交集，塞子外面就跟原来的曲面完全贴合。"""
+    center = start + direction * (length / 2)
+    plug_ob = None
+    if plug and r - clearance > 0.2:
+        cyl = peg_mesh('CYL', r - clearance, length, center, direction)
+        me = ob.data.copy()
+        plug_ob = bpy.data.objects.new("%s_plug%d" % (ob.name, n_plug), me)
+        link_like(plug_ob, ob)
+        co = temp_object("XM_PlugCut", cyl, ob)
+        cyl.free()
+        ok = boolean(plug_ob, co, 'INTERSECT')
+        remove_object(co)
+        if not ok or len(plug_ob.data.polygons) == 0:
+            remove_object(plug_ob)
+            plug_ob = None
+    hole = peg_mesh('CYL', r, length, center, direction)
+    ho = temp_object("XM_Drain", hole, ob)
+    hole.free()
+    ok = boolean(ob, ho, 'DIFFERENCE')
+    remove_object(ho)
+    if plug_ob is not None:
+        # 塞子往外挪一点，跟零件分开，方便看到和单独导出
+        plug_ob.data.transform(Matrix.Translation(-direction * (length + 3.0)))
+        plug_ob.data.update()
+        plug_ob[PART_TAG] = ob.get(PART_TAG) or ob.name
+        plug_ob["xm_plug"] = True
+        for k in ("xm_hollow", "xm_chk"):
+            if k in plug_ob:
+                del plug_ob[k]
+    return ok, plug_ob
+
+
 # ---------------------------------------------------------------- 属性
 
 class XMP_Props(bpy.types.PropertyGroup):
@@ -450,6 +510,10 @@ class XMP_Props(bpy.types.PropertyGroup):
                         description="掏空后外壳的厚度（毫米）。光固化树脂一般 1.5～2.5")
     drain_d: FloatProperty(name="孔径", min=0.5, soft_max=10.0, default=3.0,
                            description="排液孔直径（毫米）")
+    plug_on: BoolProperty(name="生成孔塞", default=True,
+                          description="打孔时顺便生成配套的塞子，外面跟模型曲面贴合。打印完塞回去、用树脂补一下就看不出孔")
+    plug_clear: FloatProperty(name="塞子公差", min=0.0, soft_max=0.5, default=0.1, step=1, precision=2,
+                              description="塞子比孔小多少（单边，毫米）")
     out_dir: StringProperty(name="输出文件夹", subtype='DIR_PATH', default="//xm_print/")
     last_targets: StringProperty(options={'HIDDEN'})
     prefix: StringProperty(name="文件名前缀", default="")
@@ -515,11 +579,12 @@ class XMP_OT_check(bpy.types.Operator):
             r = analyse(ob, p.min_thick)
             ob["xm_chk"] = {"nonman": r["nonman"], "holes": r["holes"], "loose": r["loose"],
                             "thin": round(r["thin_ratio"] * 100, 1), "vol": round(r["vol"] / 1000.0, 2),
-                            "faces": r["faces"]}
+                            "faces": r["faces"], "sealed": r["sealed"]}
             ok = r["nonman"] == 0 and r["loose"] == 0
-            msgs.append("%s：%s，薄处 %.1f%%，约 %.1f ml" % (
+            msgs.append("%s：%s，薄处 %.1f%%，约 %.1f ml%s" % (
                 ob.name, "没有破面" if ok else "破面 %d 条边" % r["nonman"],
-                r["thin_ratio"] * 100, r["vol"] / 1000.0))
+                r["thin_ratio"] * 100, r["vol"] / 1000.0,
+                "，⚠ %d 个封闭空腔没开孔" % r["sealed"] if r["sealed"] else ""))
         self.report({'INFO'}, "；".join(msgs))
         return {'FINISHED'}
 
@@ -733,52 +798,111 @@ class XMP_OT_hollow(bpy.types.Operator):
             msg += "，树脂从约 %.1f ml 减到 %.1f ml" % (before / 1000, after / 1000)
         if skipped:
             msg += "；跳过：" + "、".join(skipped)
-        msg += "。记得加排液孔"
+        sealed = sum(len(sealed_cavities(o)) for o in obs if o.get("xm_hollow"))
+        if sealed:
+            msg += "。⚠ 现在有 %d 个封闭空腔，打印时会形成吸盘，记得加排液孔" % sealed
         self.report({'INFO'}, msg)
         return {'FINISHED'}
 
 
 class XMP_OT_drain(bpy.types.Operator):
-    """在模型表面打一个穿透外壳的排液孔"""
+    """在模型表面打一个穿透外壳的排液孔，可以同时生成孔塞"""
     bl_idname = "xmp.drain"
     bl_label = "加排液孔"
     bl_options = {'REGISTER', 'UNDO'}
 
-    where: EnumProperty(items=[('CURSOR', "3D 游标处", ""), ('BOTTOM', "最低点", "")])
+    where: EnumProperty(items=[('CURSOR', "3D 游标处", ""), ('BOTTOM', "最低点", ""),
+                               ('AUTO', "每个封闭空腔", "给每个还没开孔的空腔，从离它最低点最近的外表面打孔")])
 
     def execute(self, context):
         p = context.scene.xmp
-        ob = context.active_object
-        if ob is None or ob.type != 'MESH' or ob.get(CUT_TAG):
+        if self.where == 'AUTO':
+            obs = [o for o in mesh_targets(context) if not o.get("xm_plug")]
+        else:
+            ob = context.active_object
+            obs = [ob] if ob is not None and ob.type == 'MESH' and not ob.get(CUT_TAG) else []
+        if not obs:
             self.report({'ERROR'}, "先选中一个零件")
             return {'CANCELLED'}
         if context.mode != 'OBJECT':
             bpy.ops.object.mode_set(mode='OBJECT')
-        bake_transform(ob)
-        wall = ob.get("xm_hollow") or p.wall
-        bm = bm_of(ob)
-        tree = BVHTree.FromBMesh(bm)
-        if self.where == 'BOTTOM':
-            v = min(bm.verts, key=lambda v: v.co.z)
-            target = v.co.copy()
-        else:
-            target = context.scene.cursor.location.copy()
-        bm.free()
-        loc, no, _, _ = tree.find_nearest(target)
-        if loc is None:
-            self.report({'ERROR'}, "找不到模型表面")
-            return {'CANCELLED'}
-        depth = wall * 2.5 + 2.0
-        hole = peg_mesh('CYL', p.drain_d / 2, depth, loc - no * (depth / 2 - 1.0), no)
-        ho = temp_object("XM_Drain", hole, ob)
-        hole.free()
-        ok = boolean(ob, ho, 'DIFFERENCE')
-        remove_object(ho)
-        if not ok:
-            self.report({'ERROR'}, "打孔失败，换个位置试试")
-            return {'CANCELLED'}
-        tip = "" if ob.get("xm_hollow") else "（这个零件还没掏空，孔只是一个凹坑）"
-        self.report({'INFO'}, "排液孔打好了" + tip)
+        r = p.drain_d / 2
+        holes, plugs, fails = 0, [], 0
+        for ob in obs:
+            bake_transform(ob)
+            wall = ob.get("xm_hollow") or p.wall
+            n_plug = sum(1 for o in bpy.data.objects if o.get("xm_plug") and o.name.startswith(ob.name + "_plug"))
+            jobs = []
+            if self.where == 'AUTO':
+                cav = sealed_cavities(ob)
+                if cav:
+                    bm = bm_of(ob)
+                    bm.verts.index_update()
+                    inner = set().union(*(c["verts"] for c in cav))
+                    outer_faces = [f for f in bm.faces if f.verts[0].index not in inner]
+                    tmp = bmesh.new()
+                    vmap = {}
+                    for f in outer_faces:
+                        vs = []
+                        for v in f.verts:
+                            if v.index not in vmap:
+                                vmap[v.index] = tmp.verts.new(v.co)
+                            vs.append(vmap[v.index])
+                        try:
+                            tmp.faces.new(vs)
+                        except ValueError:
+                            pass
+                    tree = BVHTree.FromBMesh(tmp)
+                    tmp.free()
+                    bm.free()
+                    for c in cav:
+                        loc, _, _, _ = tree.find_nearest(c["low"])
+                        if loc is None:
+                            continue
+                        d = c["low"] - loc
+                        if d.length < 1e-6:
+                            continue
+                        direction = d.normalized()
+                        jobs.append((loc - direction * 1.0, direction, d.length + 2.0))
+            else:
+                bm = bm_of(ob)
+                tree = BVHTree.FromBMesh(bm)
+                if self.where == 'BOTTOM':
+                    target = min(bm.verts, key=lambda v: v.co.z).co.copy()
+                else:
+                    target = context.scene.cursor.location.copy()
+                bm.free()
+                loc, no, _, _ = tree.find_nearest(target)
+                if loc is None:
+                    fails += 1
+                    continue
+                length = wall * 2.5 + 2.0
+                jobs.append((loc + no * 1.0, -no, length))
+            for start, direction, length in jobs:
+                n_plug += 1
+                ok, plug = drill(ob, start, direction, length, r, p.plug_on, p.plug_clear, n_plug)
+                if ok:
+                    holes += 1
+                    if plug:
+                        plugs.append(plug)
+                else:
+                    fails += 1
+        if self.where == 'AUTO' and holes == 0 and fails == 0:
+            self.report({'INFO'}, "没有封闭空腔，不用打孔")
+            return {'FINISHED'}
+        left = sum(len(sealed_cavities(o)) for o in obs if o.get("xm_hollow"))
+        msg = "打了 %d 个孔" % holes
+        if plugs:
+            msg += "，生成 %d 个塞子" % len(plugs)
+        if fails:
+            msg += "，%d 处失败（换个位置试试）" % fails
+        if left:
+            msg += "；⚠ 还有 %d 个封闭空腔" % left
+        elif any(o.get("xm_hollow") for o in obs):
+            msg += "；空腔都通了"
+        if self.where != 'AUTO' and not obs[0].get("xm_hollow"):
+            msg += "（这个零件还没掏空，孔只是一个凹坑）"
+        self.report({'WARNING'} if (fails or left) else {'INFO'}, msg)
         return {'FINISHED'}
 
 
@@ -795,6 +919,7 @@ class XMP_OT_export(bpy.types.Operator):
             return {'CANCELLED'}
         if context.mode != 'OBJECT':
             bpy.ops.object.mode_set(mode='OBJECT')
+        sealed = [o.name for o in obs if o.get("xm_hollow") and sealed_cavities(o)]
         folder = out_dir(p)
         keep_sel = list(context.selected_objects)
         keep_act = context.view_layer.objects.active
@@ -829,7 +954,11 @@ class XMP_OT_export(bpy.types.Operator):
         for o in keep_sel:
             o.select_set(True)
         context.view_layer.objects.active = keep_act
-        self.report({'INFO'}, "导出了 %d 个文件到 %s" % (len(files), folder))
+        if sealed:
+            self.report({'WARNING'}, "导出了 %d 个文件到 %s。⚠ %s 还有封闭空腔没开孔，打印时会形成吸盘" % (
+                len(files), folder, "、".join(sealed)))
+        else:
+            self.report({'INFO'}, "导出了 %d 个文件到 %s" % (len(files), folder))
         return {'FINISHED'}
 
 
@@ -875,6 +1004,10 @@ class XMP_PT_main(XMP_PT_base, bpy.types.Panel):
                       icon='ERROR' if bad else 'CHECKMARK')
         if obs[0].get("xm_hollow"):
             col.label(text="已掏空，壁厚 %.1f mm" % obs[0]["xm_hollow"], icon='MOD_SOLIDIFY')
+            if chk and len(obs) == 1 and chk.get("sealed"):
+                col.label(text="⚠ %d 个封闭空腔没开孔（会形成吸盘）" % chk["sealed"], icon='ERROR')
+        if obs[0].get("xm_plug"):
+            col.label(text="这是孔塞，打印后塞回排液孔", icon='MESH_CYLINDER')
         lay.label(text="顺序：缩放 → 检查 → 切件 → 掏空 → 排液孔 → 导出")
 
 
@@ -952,11 +1085,20 @@ class XMP_PT_hollow(XMP_PT_base, bpy.types.Panel):
         r.scale_y = 1.3
         r.operator("xmp.hollow", icon='MOD_SOLIDIFY')
         lay.separator()
-        _split(lay.column()).prop(p, "drain_d", text="孔径 (mm)")
+        col = _split(lay.column())
+        col.prop(p, "drain_d", text="孔径 (mm)")
+        col.prop(p, "plug_on")
+        sub = col.column()
+        sub.active = p.plug_on
+        sub.prop(p, "plug_clear", text="塞子公差 (mm)")
+        r = lay.row()
+        r.scale_y = 1.3
+        r.operator("xmp.drain", text="给封闭空腔自动打孔", icon='MOD_BOOLEAN').where = 'AUTO'
         row = lay.row(align=True)
         row.operator("xmp.drain", text="打在最低点", icon='TRIA_DOWN_BAR').where = 'BOTTOM'
         row.operator("xmp.drain", text="打在 3D 游标处", icon='PIVOT_CURSOR').where = 'CURSOR'
         lay.label(text="Shift + 右键 在模型表面放 3D 游标", icon='INFO')
+        lay.label(text="孔尽量打在靠近打印平台的一侧", icon='INFO')
 
 
 class XMP_PT_export(XMP_PT_base, bpy.types.Panel):
