@@ -51,7 +51,7 @@ a{color:var(--or2)}
 .inv-item{font:inherit;font-family:"DotGothic16",sans-serif;font-size:16px;display:grid;grid-template-columns:14px 36px minmax(0,1fr);gap:8px;align-items:center;padding:8px;min-height:54px;text-decoration:none;color:var(--ink);border:2px solid transparent;width:100%;background:none;text-align:left}
 .inv-item b{font-family:"Silkscreen",monospace;font-weight:400;display:block;line-height:1.2}
 .inv-item small{display:block;font-size:12px;color:var(--dim)}
-.inv-item .cur{color:var(--or);visibility:hidden}.inv-item[aria-current=page] .cur{visibility:visible}
+.inv-item .cur{color:var(--or);visibility:hidden}a.inv-item:hover .cur,a.inv-item:focus-visible .cur{visibility:visible}
 a.inv-item:hover,a.inv-item:focus-visible{border-color:var(--or2);background:var(--top);outline:none}
 .inv-item canvas{width:36px;height:36px}
 .inv-item.inv-lock{color:var(--dim);cursor:not-allowed}
@@ -69,7 +69,7 @@ a.inv-item:hover,a.inv-item:focus-visible{border-color:var(--or2);background:var
       </div>
     </div>
     <nav class="nav" aria-label="页面导航">
-      <a href="#xm-studio">XM_Studio</a><a href="#install">安装</a><a href="#log">更新日志</a>
+      <a href="#xm-studio">XM_Studio</a><a href="#xm-print">XM_Print</a><a href="#install">安装</a><a href="#log">更新日志</a>
     </nav>
     <button class="snd" id="snd" type="button" aria-pressed="true">♪ 音效 开</button>
   </div>
@@ -132,7 +132,7 @@ a.inv-item:hover,a.inv-item:focus-visible{border-color:var(--or2);background:var
   <div class="wrap item">
     <div class="card px">
       <div class="card-head">
-        <canvas id="badge" width="48" height="48" aria-hidden="true"></canvas>
+        <canvas width="48" height="48" data-badge="STUDIO" aria-hidden="true"></canvas>
         <div>
           <h2 class="en">XM_Studio</h2>
           <div class="ver en">VER 2.10.2</div>
@@ -146,15 +146,62 @@ a.inv-item:hover,a.inv-item:focus-visible{border-color:var(--or2);background:var
         <div class="stat"><span>位置</span><span>3D 视图 › 侧栏（N）› XM_Studio</span></div>
       </div>
       <div class="btns">
-        <a class="btn" id="dl" href="xm_studio.py" download="xm_studio.py" style="text-decoration:none;display:inline-flex;align-items:center">下载 xm_studio.py</a>
+        <a class="btn dlb" href="xm_studio.py" download="xm_studio.py" data-note="dlNote" style="text-decoration:none;display:inline-flex;align-items:center">下载 xm_studio.py</a>
       </div>
-      <p class="note" id="dlNote">如果浏览器直接打开了代码而没有下载：右键按钮 › 链接另存为，存成 xm_studio.py。</p>
+      <p class="note dlnote" id="dlNote">如果浏览器直接打开了代码而没有下载：右键按钮 › 链接另存为。</p>
       <div class="skins">
         <h3>四种界面风格 <span style="font-size:14px;color:var(--dim)">点一下，网站也跟着换</span></h3>
         <div class="skinrow" id="skins"></div>
       </div>
     </div>
     <div class="feats" id="feats"></div>
+  </div>
+</section>
+
+<style>
+.flow{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;counter-reset:f}
+.flow li{counter-increment:f;display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;padding:14px;background:var(--card2);border:2px solid var(--line)}
+.flow li::before{content:counter(f);font-family:"Silkscreen",monospace;font-size:22px;color:var(--btnInk);background:var(--or);width:40px;height:40px;display:grid;place-items:center;box-shadow:3px 3px 0 var(--shadow)}
+.flow h3{font-size:19px;color:var(--or2)}
+.flow p{margin:4px 0 0;font-size:15px}
+.demo{margin:14px 0 0;border:3px solid var(--line);background:var(--top)}
+.demo img{display:block;width:100%;height:auto}
+.demo figcaption{font-size:13px;color:var(--dim);padding:8px 12px}
+</style>
+<div class="stripe" aria-hidden="true"></div>
+<section class="band" id="xm-print">
+  <div class="wrap item">
+    <div class="card px">
+      <div class="card-head">
+        <canvas width="48" height="48" data-badge="PRINT" aria-hidden="true"></canvas>
+        <div>
+          <h2 class="en">XM_Print</h2>
+          <div class="ver en">VER 1.0.0</div>
+        </div>
+      </div>
+      <p>3D 打印前处理：按高度缩放、检查修复、切件加插销、掏空加排液孔、分件导出 STL。雕完直接拿去切片，做 GK 不用再手动折腾。</p>
+      <div class="stats">
+        <div class="stat"><span>类型</span><span>Blender 插件，单个 .py 文件</span></div>
+        <div class="stat"><span>Blender</span><span>4.0 以上（5.3 实测）</span></div>
+        <div class="stat"><span>单位</span><span>自动切换成毫米，STL 切片软件直接认</span></div>
+        <div class="stat"><span>位置</span><span>3D 视图 › 侧栏（N）› XM_Print</span></div>
+      </div>
+      <div class="btns">
+        <a class="btn dlb" href="xm_print.py" download="xm_print.py" data-note="dlNote2" style="text-decoration:none;display:inline-flex;align-items:center">下载 xm_print.py</a>
+      </div>
+      <p class="note dlnote" id="dlNote2">如果浏览器直接打开了代码而没有下载：右键按钮 › 链接另存为。</p>
+    </div>
+    <div>
+      <ol class="flow">
+        <li><div><h3>尺寸</h3><p>填目标高度（毫米），一键等比缩放，自动放到打印平台原点。</p></div></li>
+        <li><div><h3>检查修复</h3><p>找出破面、开口、太薄的地方，估算树脂用量，一键自动修复。</p></div></li>
+        <li><div><h3>切件</h3><p>摆好切割面一键切开、自动封口，加圆柱或方柱插销和插孔，公差可调。</p></div></li>
+        <li><div><h3>掏空</h3><p>只留指定壁厚的外壳，太薄放不下内腔的地方自动保持实心。</p></div></li>
+        <li><div><h3>排液孔</h3><p>打在最低点或 3D 游标处，直接穿透外壳。</p></div></li>
+        <li><div><h3>分件导出</h3><p>每个零件一个 STL，自动编号；导出前重新三角化，避免切片软件报破面。</p></div></li>
+      </ol>
+      <figure class="demo"><img alt="测试模型切成四块：左边是拉开的零件，切面上有方形插销；右边是剖面，能看到掏空后的外壳" src="data:image/webp;base64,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" width="747" height="540" loading="lazy"><figcaption>测试模型：切成 4 块加插销（左），剖开看掏空后的外壳（右）</figcaption></figure>
+    </div>
   </div>
 </section>
 
@@ -172,10 +219,10 @@ a.inv-item:hover,a.inv-item:focus-visible{border-color:var(--or2);background:var
   <div class="wrap">
     <h2 class="sec-title"><small>HOW TO EQUIP</small>安装</h2>
     <ol class="steps">
-      <li><b>下载</b> xm_studio.py。只有这一个文件，不需要别的。</li>
+      <li><b>下载</b>插件的 .py 文件。每个插件只有这一个文件，不需要别的。</li>
       <li>放进 Blender 的 <b>addons 文件夹</b>。同时用几个版本的话，每个版本的 addons 里都放一份，比如 4.1 和 5.3。</li>
-      <li>重启 Blender，在 <b>偏好设置 › 插件</b> 里搜索 <code>XM_Studio</code> 并勾选启用。</li>
-      <li>3D 视图按 <code>N</code> 打开侧栏，找到 <b>XM_Studio</b> 标签，点「导入模型」开始。</li>
+      <li>重启 Blender，在 <b>偏好设置 › 插件</b> 里搜索 <code>XM_</code>，勾选要用的插件。</li>
+      <li>3D 视图按 <code>N</code> 打开侧栏，找到 <b>XM_Studio</b> 或 <b>XM_Print</b> 标签。</li>
     </ol>
     <div class="warn">更新插件：直接用新文件替换旧文件，再重启 Blender。换过界面风格的话，<b>停用插件之前先切回「Blender 原版」</b>，主题颜色才会恢复。忘了也没关系：偏好设置 › 主题 › 重置为默认主题。</div>
   </div>
@@ -209,7 +256,6 @@ a.inv-item:hover,a.inv-item:focus-visible{border-color:var(--or2);background:var
     <h2 class="sec-title"><small>COMING SOON</small>还没解锁的道具</h2>
     <div class="locked">
       <div class="slot"><div><span class="en">???</span>下一个插件制作中</div></div>
-      <div class="slot"><div><span class="en">???</span>敬请期待</div></div>
       <div class="slot"><div><span class="en">???</span>敬请期待</div></div>
     </div>
   </div>
@@ -343,7 +389,7 @@ function blit(ctx,g,ox,oy){
   const tmp=document.createElement('canvas');tmp.width=g[0].length;tmp.height=g.length;
   tmp.getContext('2d').putImageData(img,0,0);ctx.drawImage(tmp,ox,oy);
 }
-const FONT={X:["10001","10001","01010","00100","01010","10001","10001"],M:["10001","11011","10101","10101","10001","10001","10001"],S:["01111","10000","10000","01110","00001","00001","11110"],T:["11111","00100","00100","00100","00100","00100","00100"],U:["10001","10001","10001","10001","10001","10001","01110"],D:["11110","10001","10001","10001","10001","10001","11110"],I:["11111","00100","00100","00100","00100","00100","11111"],O:["01110","10001","10001","10001","10001","10001","01110"],L:["10000","10000","10000","10000","10000","10000","11111"],_:["00000","00000","00000","00000","00000","00000","11111"]};
+const FONT={X:["10001","10001","01010","00100","01010","10001","10001"],M:["10001","11011","10101","10101","10001","10001","10001"],S:["01111","10000","10000","01110","00001","00001","11110"],T:["11111","00100","00100","00100","00100","00100","00100"],U:["10001","10001","10001","10001","10001","10001","01110"],D:["11110","10001","10001","10001","10001","10001","11110"],I:["11111","00100","00100","00100","00100","00100","11111"],O:["01110","10001","10001","10001","10001","10001","01110"],P:["11110","10001","10001","11110","10000","10000","10000"],R:["11110","10001","10001","11110","10100","10010","10001"],N:["10001","11001","10101","10011","10001","10001","10001"],L:["10000","10000","10000","10000","10000","10000","11111"],_:["00000","00000","00000","00000","00000","00000","11111"]};
 function ramp(stops,n){const c=stops.map(h=>hx(h));return Array.from({length:n},(_,i)=>{const t=i/(n-1)*(c.length-1),k=Math.min(c.length-2,Math.floor(t)),f=t-k;return 'rgb('+[0,1,2].map(j=>Math.round(c[k][j]+(c[k+1][j]-c[k][j])*f)).join(',')+')';});}
 /* 首屏大标题：2 像素粗笔画、渐变字面、黑描边、往右下挤出 2 格厚度、只压在字上的扫描线 */
 function heroLogo(cv,txt,P){
@@ -361,10 +407,10 @@ function heroLogo(cv,txt,P){
 
 
 function ptext(ctx,x,y,t,col,s,sh){for(const ch of t){FONT[ch].forEach((row,gy)=>[...row].forEach((b,gx)=>{if(b!=='1')return;if(sh){ctx.fillStyle=sh;ctx.fillRect(x+gx*s+s,y+gy*s+s,s,s);}ctx.fillStyle=col;ctx.fillRect(x+gx*s,y+gy*s,s,s);}));x+=6*s;}}
-function badge(cv,st){
+function badge(cv,st,sub){sub=sub||'STUDIO';
   const ctx=cv.getContext('2d'),n=48;ctx.fillStyle=st.bg;ctx.fillRect(0,0,n,n);
   for(const y0 of [0,n-5])for(let y=y0;y<y0+5;y++)for(let x=0;x<n;x++){ctx.fillStyle=Math.floor((x+y)/4)%2===0?st.s1:st.s2;ctx.fillRect(x,y,1,1);}
-  ptext(ctx,7,9,"XM",st.text,3,st.shadow);ptext(ctx,6,35,"STUDIO",st.sub,1);
+  ptext(ctx,7,9,"XM",st.text,3,st.shadow);ptext(ctx,Math.round((n-(sub.length*6-1))/2),35,sub,st.sub,1);
 }
 const EVA={bg:'#000000',s1:'#ff6a00',s2:'#000000',text:'#ff6a00',shadow:'#5a1e00',sub:'#39ff14'};
 
@@ -401,7 +447,7 @@ const sfx=n=>{if(!SFX.on)return;if(n==='blip'){const now=performance.now();if(no
 sndBtn.addEventListener('click',()=>{SFX.on=!SFX.on;try{localStorage.setItem('xm_sfx',SFX.on?'on':'off');}catch(e){}showSnd();if(SFX.on)play.select();else{const o=SFX.on;SFX.on=true;play.off();SFX.on=o;}});
 document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&e.target.closest('.btn,.nav a,.logo,.log summary,#snd,#playBtn,.skin,.tet-x,.inv-btn,a.inv-item'))sfx('blip');});
 document.addEventListener('click',e=>{
-  if(e.target.closest('#dl'))sfx('coin');
+  if(e.target.closest('.dlb'))sfx('coin');
   else if(e.target.closest('.skin'))sfx('power');
   else if(e.target.closest('.inv-item.inv-lock'))sfx('off');
   else if(e.target.closest('.inv-btn,a.inv-item'))sfx('select');
@@ -428,10 +474,11 @@ document.getElementById('feats').innerHTML=FEATS.map(([ic,t,d],i)=>`<div class="
 document.querySelectorAll('[data-ic]').forEach(cv=>{const [kind,k]=cv.dataset.ic.split(':');if(kind==='ball')blit(cv.getContext('2d'),sphere(k,hx('#000000')),0,0);});
 
 /* 道具栏：左上角菜单。以后加新工具，在 TOOLS 里加一行就行 */
-const TOOLS=[{name:'XM_Studio',ver:'2.10.2',desc:'Blender 一键打光渲染',href:'#xm-studio',cur:true}];
-const LOCKED=2;
+const TOOLS=[{name:'XM_Studio',ver:'2.10.2',desc:'一键打光渲染',href:'#xm-studio',badge:'STUDIO'},
+  {name:'XM_Print',ver:'1.0.0',desc:'3D 打印前处理',href:'#xm-print',badge:'PRINT'}];
+const LOCKED=1;
 const invBtn=document.getElementById('invBtn'),invMenu=document.getElementById('invMenu');
-document.getElementById('invList').innerHTML=TOOLS.map(t=>`<a class="inv-item" href="${t.href}"${t.cur?' aria-current="page"':''}><span class="cur">▶</span><canvas width="48" height="48" data-badge aria-hidden="true"></canvas><span><b>${t.name}</b><small>VER ${t.ver} · ${t.desc}</small></span></a>`).join('')
+document.getElementById('invList').innerHTML=TOOLS.map(t=>`<a class="inv-item" href="${t.href}"${t.cur?' aria-current="page"':''}><span class="cur">▶</span><canvas width="48" height="48" data-badge="${t.badge}" aria-hidden="true"></canvas><span><b>${t.name}</b><small>VER ${t.ver} · ${t.desc}</small></span></a>`).join('')
   +Array.from({length:LOCKED},()=>`<div class="inv-item inv-lock" aria-disabled="true"><span class="cur">▶</span><span class="q">?</span><span><b>???</b><small>还没解锁</small></span></div>`).join('');
 const invSet=open=>{invMenu.hidden=!open;invBtn.setAttribute('aria-expanded',open);if(open)invMenu.querySelector('a.inv-item')?.focus();};
 invBtn.addEventListener('click',()=>invSet(invMenu.hidden));
@@ -459,9 +506,8 @@ document.querySelectorAll('.skin canvas').forEach(cv=>{const k=cv.parentNode.dat
 function applySkin(k){
   const S=SKINS[k]||SKINS.EVA,root=document.documentElement;curSkin=SKINS[k]?k:'EVA';
   for(const [n,v] of Object.entries(S.v))root.style.setProperty('--'+n,v);
-  badge(document.getElementById('logo'),S.badge);
-  badge(document.getElementById('badge'),S.badge);
-  document.querySelectorAll('[data-badge]').forEach(cv=>{cv.getContext('2d').clearRect(0,0,48,48);badge(cv,S.badge);});
+  badge(document.getElementById('logo'),S.badge,'TOOLS');
+  document.querySelectorAll('[data-badge]').forEach(cv=>{cv.getContext('2d').clearRect(0,0,48,48);badge(cv,S.badge,cv.dataset.badge||'STUDIO');});
   heroLogo(document.getElementById('heroLogo'),'XM_TOOLS',S);
   document.querySelectorAll('[data-ic^="head:"]').forEach(cv=>headIcon(cv,cv.dataset.ic.split(':')[1],S.v.or,S.v.shadow));
   document.querySelectorAll('.skin').forEach(b=>b.setAttribute('aria-pressed',b.dataset.skin===k));
@@ -602,19 +648,18 @@ document.getElementById('tetSnd').addEventListener('click',()=>sndBtn.click());
 
 /* 更新日志 */
 const LOG=[
-  ['2.10.2','透光整理',['青铜、化石、灰补土不再显示透光面板，渲染时透光固定为 0']],
-  ['2.10.1','透光深度',['「透光」里加了透光深度滑条','红蜡、玉石默认更透（2.5 倍 / 2 倍），以前的文件不受影响']],
-  ['2.10.0','四盏灯独立',['主光、补光、轮廓 A、轮廓 B 一排按钮，每盏灯单独调开关、强度、颜色、角度、柔和度、距离','原来的灯光强度改为总强度；默认参数和以前完全一样']],
-  ['2.9.x','界面风格',['新增四种界面风格：Blender 原版、EVA 警告、软糖、Game Boy，像素图标和 XM 徽章','切换风格时整个 Blender 界面一起换色，切回原版会原样恢复','材质、灯光、相机、镜头效果、输出拆成独立面板','Game Boy 改成低饱和灰绿；滑条上的数字更清楚']],
-  ['2.8.0','镜头效果',['新增雾光和暗角，和色散一起放进「镜头效果」','面板重新整理，不常用的收进子面板']],
-  ['2.7.x','材质扩展',['Polypaint 顶点色，可调饱和度和明暗','SP 贴图按文件夹自动连接','色散只模糊边缘，新增镜头色散模式','快速透光开关','修复：切换材质时多材质模型被合并成一个材质；「原材质」能真正恢复导入时的材质']],
+  ['XM_Print','1.0.0','首发',['按目标高度缩放，单位自动切换成毫米','检查破面、开口、太薄的地方，估算树脂用量，一键修复','切割面切件、自动封口，圆柱或方柱插销和插孔','掏空（太薄处自动保持实心）、排液孔','分件导出 STL，导出前重新三角化']],
+  ['XM_Studio','2.10.2','透光整理',['青铜、化石、灰补土不再显示透光面板，渲染时透光固定为 0']],
+  ['XM_Studio','2.10.1','透光深度',['「透光」里加了透光深度滑条','红蜡、玉石默认更透（2.5 倍 / 2 倍），以前的文件不受影响']],
+  ['XM_Studio','2.10.0','四盏灯独立',['主光、补光、轮廓 A、轮廓 B 一排按钮，每盏灯单独调开关、强度、颜色、角度、柔和度、距离','原来的灯光强度改为总强度；默认参数和以前完全一样']],
+  ['XM_Studio','2.9.x','界面风格',['新增四种界面风格：Blender 原版、EVA 警告、软糖、Game Boy，像素图标和 XM 徽章','切换风格时整个 Blender 界面一起换色，切回原版会原样恢复','材质、灯光、相机、镜头效果、输出拆成独立面板','Game Boy 改成低饱和灰绿；滑条上的数字更清楚']],
+  ['XM_Studio','2.8.0','镜头效果',['新增雾光和暗角，和色散一起放进「镜头效果」','面板重新整理，不常用的收进子面板']],
+  ['XM_Studio','2.7.x','材质扩展',['Polypaint 顶点色，可调饱和度和明暗','SP 贴图按文件夹自动连接','色散只模糊边缘，新增镜头色散模式','快速透光开关','修复：切换材质时多材质模型被合并成一个材质；「原材质」能真正恢复导入时的材质']],
 ];
-document.getElementById('logList').innerHTML=LOG.map(([v,t,items],i)=>`<details${i===0?' open':''}><summary><span class="en">VER ${v}</span><span>${t}</span></summary><ul>${items.map(x=>`<li>${x}</li>`).join('')}</ul></details>`).join('');
+document.getElementById('logList').innerHTML=LOG.map(([tool,v,t,items],i)=>`<details${i===0?' open':''}><summary><span class="en">${tool} ${v}</span><span>${t}</span></summary><ul>${items.map(x=>`<li>${x}</li>`).join('')}</ul></details>`).join('');
 
-/* 下载 */
-const note=document.getElementById('dlNote');
-const say=(t,cls)=>{note.textContent=t;note.className='note'+(cls?' '+cls:'');};
-document.getElementById('dl').addEventListener('click',()=>say('开始下载了，放进 Blender 的 addons 文件夹就能用。','ok'));
+/* 下载：直接链接文件 */
+document.querySelectorAll('.dlb').forEach(b=>b.addEventListener('click',()=>{const n=document.getElementById(b.dataset.note);n.textContent='开始下载了，放进 Blender 的 addons 文件夹就能用。';n.className='note dlnote ok';}));
 }
 </script>
 </body>
