@@ -385,7 +385,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 <div class="radio" id="radio">
   <div class="r-panel" id="radioPanel" hidden role="region" aria-label="XM RADIO 电台">
     <div class="r-head"><b>XM RADIO</b><span class="live">ON AIR</span><button class="r-min" id="rMin" type="button" aria-label="收起电台">▾</button></div>
-    <canvas class="r-cas" id="rCas" width="120" height="64" aria-hidden="true"></canvas>
+    <canvas class="r-cas" id="rCas" width="160" height="100" aria-hidden="true"></canvas>
     <div class="r-lcd"><div class="tt" id="rTitle"></div><div class="row"><span id="rBy"></span><span class="en" id="rTime">0:00 / 0:00</span></div></div>
     <div class="r-prog" aria-hidden="true"><i id="rBar"></i></div>
     <div class="r-ctl"><button type="button" id="rPrev" aria-label="上一首">⏮</button><button type="button" id="rPlay" aria-label="播放">▶</button><button type="button" id="rNext" aria-label="下一首">⏭</button></div>
@@ -443,7 +443,7 @@ function blit(ctx,g,ox,oy){
   const tmp=document.createElement('canvas');tmp.width=g[0].length;tmp.height=g.length;
   tmp.getContext('2d').putImageData(img,0,0);ctx.drawImage(tmp,ox,oy);
 }
-const FONT={X:["10001","10001","01010","00100","01010","10001","10001"],M:["10001","11011","10101","10101","10001","10001","10001"],S:["01111","10000","10000","01110","00001","00001","11110"],T:["11111","00100","00100","00100","00100","00100","00100"],U:["10001","10001","10001","10001","10001","10001","01110"],D:["11110","10001","10001","10001","10001","10001","11110"],I:["11111","00100","00100","00100","00100","00100","11111"],O:["01110","10001","10001","10001","10001","10001","01110"],P:["11110","10001","10001","11110","10000","10000","10000"],R:["11110","10001","10001","11110","10100","10010","10001"],N:["10001","11001","10101","10011","10001","10001","10001"],L:["10000","10000","10000","10000","10000","10000","11111"],_:["00000","00000","00000","00000","00000","00000","11111"]};
+const FONT={X:["10001","10001","01010","00100","01010","10001","10001"],M:["10001","11011","10101","10101","10001","10001","10001"],S:["01111","10000","10000","01110","00001","00001","11110"],T:["11111","00100","00100","00100","00100","00100","00100"],U:["10001","10001","10001","10001","10001","10001","01110"],D:["11110","10001","10001","10001","10001","10001","11110"],I:["11111","00100","00100","00100","00100","00100","11111"],O:["01110","10001","10001","10001","10001","10001","01110"],P:["11110","10001","10001","11110","10000","10000","10000"],A:["01110","10001","10001","11111","10001","10001","10001"],R:["11110","10001","10001","11110","10100","10010","10001"],N:["10001","11001","10101","10011","10001","10001","10001"],L:["10000","10000","10000","10000","10000","10000","11111"],_:["00000","00000","00000","00000","00000","00000","11111"]};
 function ramp(stops,n){const c=stops.map(h=>hx(h));return Array.from({length:n},(_,i)=>{const t=i/(n-1)*(c.length-1),k=Math.min(c.length-2,Math.floor(t)),f=t-k;return 'rgb('+[0,1,2].map(j=>Math.round(c[k][j]+(c[k+1][j]-c[k][j])*f)).join(',')+')';});}
 /* 首屏大标题：2 像素粗笔画、渐变字面、黑描边、往右下挤出 2 格厚度、只压在字上的扫描线 */
 function heroLogo(cv,txt,P){
@@ -769,15 +769,47 @@ RD.vol.innerHTML=Array.from({length:5},(_,i)=>`<button type="button" data-v="${i
 function fmt(sec){sec=Math.max(0,Math.round(sec));return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}
 let reelA=0;
 function drawCas(){
+  /* 160×100 像素磁带：斜面外壳、螺丝、条纹标签、透明窗口（磁带量随进度变化）、带齿轮毂、底部导带区 */
   const cv=RD.cas,c=cv.getContext('2d'),cs=getComputedStyle(document.documentElement),V=n=>cs.getPropertyValue('--'+n).trim();
-  c.clearRect(0,0,120,64);
-  c.fillStyle=V('or');c.fillRect(4,4,112,56);c.fillStyle=V('shadow');c.fillRect(4,56,112,4);
-  c.fillStyle=V('top');c.fillRect(14,10,92,28);c.fillStyle=V('or2');c.fillRect(16,12,88,6);
-  c.fillStyle=V('top');c.fillRect(40,44,40,12);c.fillStyle=V('line');c.fillRect(44,48,4,4);c.fillRect(72,48,4,4);
-  for(const cx of [36,84]){c.fillStyle=V('panel');for(let y=-9;y<=9;y++)for(let x=-9;x<=9;x++)if(x*x+y*y<=81)c.fillRect(cx+x,25+y,1,1);
-    c.fillStyle=V('ink');for(let y=-3;y<=3;y++)for(let x=-3;x<=3;x++)if(x*x+y*y<=9)c.fillRect(cx+x,25+y,1,1);
-    c.fillStyle=V('top');for(let k=0;k<3;k++){const a=reelA+k*Math.PI*2/3;for(let r=4;r<9;r++)c.fillRect(Math.round(cx+Math.cos(a)*r),Math.round(25+Math.sin(a)*r),2,2);}}
-  c.fillStyle=V('top');c.fillRect(56,22,8,6);
+  const P=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
+  const OR=V('or'),OR2=V('or2'),TOP=V('top'),INK=V('ink'),GR=V('gr');
+  const base=OR,hi=shade(OR,.35),lo=shade(OR,-.3),lo2=shade(OR,-.5),label=shade(INK,-.05),tape=shade(OR,-.72);
+  const S=SONGS[R.i],tot=songBeats(S)*60/S.bpm,ctx2=SFX.ctx;
+  const prog=R.on&&ctx2?Math.min(1,Math.max(0,(ctx2.currentTime-R.start)/tot)):0;
+  c.clearRect(0,0,160,100);
+  // 外壳 + 斜面
+  P(2,2,156,96,TOP);P(3,3,154,94,base);
+  for(let y=4;y<96;y+=2)for(let x=4+(y%4?1:0);x<156;x+=4)P(x,y,1,1,shade(OR,-.08));
+  P(3,3,154,2,hi);P(3,3,2,94,hi);P(3,95,154,2,lo);P(155,3,2,94,lo);
+  // 四角螺丝
+  for(const [x,y] of [[8,8],[149,8],[8,89],[149,89]]){P(x,y,3,3,lo2);P(x+1,y,1,3,hi);P(x,y+1,3,1,hi);}
+  // 标签
+  P(14,9,132,50,shade(label,-.25));P(15,10,130,48,label);
+  P(15,12,130,4,OR2);P(15,17,130,2,GR);P(15,20,130,1,shade(label,-.2));
+  ptext(c,19,23,'XM',lo2,1);ptext(c,33,23,'RADIO',lo2,1);
+  P(131,23,9,9,lo2);ptext(c,133,24,'A',label,1);
+  for(let x=19;x<128;x+=1)if(x%3!==0)P(x,33,1,1,shade(label,-.35));
+  // 窗口
+  const wx=38,wy=36,ww=84,wh=20,cy=wy+wh/2;
+  P(wx-2,wy-2,ww+4,wh+4,shade(label,-.4));P(wx,wy,ww,wh,TOP);
+  const disc=(cx,r,col)=>{for(let y=Math.max(wy,Math.ceil(cy-r));y<Math.min(wy+wh,cy+r);y++)for(let x=Math.ceil(cx-r);x<cx+r;x++){if(x<wx||x>=wx+ww)continue;if((x-cx+.5)**2+(y-cy+.5)**2<=r*r)P(x,y,1,1,col);}};
+  const rmin=6,rmax=15,lr=rmin+(rmax-rmin)*(1-prog),rr=rmin+(rmax-rmin)*prog;
+  disc(58,lr,tape);disc(102,rr,tape);
+  disc(58,lr-1.5,shade(tape,.12));disc(102,rr-1.5,shade(tape,.12));
+  for(const cx of [58,102]){
+    disc(cx,5.5,'#e8e8e0');disc(cx,2.5,TOP);
+    for(let k=0;k<6;k++){const a=reelA+k*Math.PI/3;P(Math.round(cx+Math.cos(a)*4.2-.5),Math.round(cy+Math.sin(a)*4.2-.5),2,2,TOP);}
+  }
+  P(wx,wy,ww,1,shade(TOP,.25));
+  for(let i=0;i<8;i++)P(wx+6+i,wy+2+i,1,1,'rgba(255,255,255,.18)');
+  for(let i=0;i<5;i++)P(wx+12+i,wy+2+i,1,1,'rgba(255,255,255,.12)');
+  // 底部导带区（梯形）+ 露出来的磁带 + 导孔
+  for(let y=66;y<93;y++){const k=(y-66)/26,x0=Math.round(40-10*k),x1=Math.round(120+10*k);P(x0,y,x1-x0,1,y===66?hi:lo);}
+  P(44,68,72,2,tape);
+  for(const x of [50,104])P(x,76,6,6,TOP);
+  for(const x of [66,90])P(x,78,4,4,TOP);
+  P(76,84,8,4,TOP);
+  for(let y=70;y<92;y+=3)for(let x=36;x<124;x+=5)P(x,y,1,1,lo2);
 }
 function rUI(full){
   const S=SONGS[R.i],c=SFX.ctx,el=R.on&&c?Math.min(R.dur,c.currentTime-R.start):0,tot=songBeats(S)*60/S.bpm;
