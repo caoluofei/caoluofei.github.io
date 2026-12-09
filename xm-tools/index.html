@@ -1577,7 +1577,7 @@ document.getElementById('logList').innerHTML=LOG.map(([tool,v,t,items],i)=>`<det
         P(sx+3,38,28,9,C.or);P(sx+4,39,26,7,C.or2);
         for(let i=0;i<3;i++)P(sx+w-6,6+i*14,5,12,i?C.ln:C.or);}},
   ];
-  const T=3.6,reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;let on=false,raf=0,t0=performance.now();
+  const T=6,reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;let on=false,raf=0,t0=performance.now();
   function frame(now){const C=pal(),p=reduce?.88:((now-t0)/1000/T)%1;cvs.forEach((cv,i)=>{const c=cv.getContext('2d');c.imageSmoothingEnabled=false;scenes[i](c,C,(p+i*0)%1);});
     if(on&&!reduce)raf=requestAnimationFrame(frame);}
   if('IntersectionObserver' in window){new IntersectionObserver(es=>{const v=es.some(e=>e.isIntersecting);if(v&&!on){on=true;raf=requestAnimationFrame(frame);}if(!v){on=false;cancelAnimationFrame(raf);}},{threshold:.15}).observe(document.getElementById('install'));}
