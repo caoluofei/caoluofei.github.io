@@ -370,3 +370,22 @@ D.update({
  '新增「鲜艳度」，像素化前稍微提饱和，色块更鲜明':('「鮮やかさ」を追加。ドット絵化の前に少し彩度を上げて、色のブロックをくっきりと','New Vibrance slider: a small saturation boost before pixelating makes the color blocks pop'),
  '修好胶片颗粒：之前颗粒图被清空，等于没加，现在真的有颗粒了':('フィルムグレインを修正：以前はグレイン画像が空になっていて効いていませんでしたが、ちゃんと出るようになりました','Fixed film grain: the grain image used to get wiped, so it did nothing; now it really shows'),
 })
+D.update({
+ '室外电影感气氛图':('屋外の映画風ムード画像','Cinematic outdoor mood stills'),
+ '把模型放进真实的天地里拍。拖一下时间就从清晨到深夜，挑个天气，摆镜头、打霓虹、加胶片，气氛图和小短片一次出。':
+  ('モデルを本物の空の下で撮影。時間をドラッグすれば朝から深夜まで。天気を選び、ショットを組み、ネオンを置き、フィルム感を足して、ムード画像もショートムービーもまとめて書き出し。',
+   'Shoot your models under a real sky. Drag the time from dawn to midnight, pick the weather, set up shots, add neon and film looks, then output stills and short clips together.'),
+ '把模型放到室外拍成电影感气氛图和小短片：物理天空、时间和天气、地面和云影，加上镜头表、一键运镜、灯组，再叠上调色、胶片颗粒、眩光、像素化。XM_Studio 管影棚，XM_Cinema 管外景。':
+  ('モデルを屋外に置いて、映画風のムード画像やショートムービーに。物理的な空、時間と天気、地面と雲の影に、ショットリスト、ワンクリックのカメラワーク、ライトグループ、さらにカラーグレーディング、フィルムグレイン、フレア、ドット絵化。XM_Studio はスタジオ、XM_Cinema はロケ担当です。',
+   'Take your models outdoors for cinematic mood stills and short clips: a physical sky, time and weather, ground and cloud shadows, plus a shot list, one-click camera moves and light groups, topped with color grading, film grain, flares and pixelation. XM_Studio is the studio; XM_Cinema is the location shoot.'),
+ '时间和天气':('時間と天気','Time and weather'),
+ '拖一下时间，太阳从日出走到日落，光的颜色和天空跟着变；晴天、薄雾、阴天、大雾、黄金时刻、蓝调时刻、月夜一键套用。还有远景雾、云影和土地 / 草地 / 湿柏油路地面。':
+  ('時間をドラッグすると太陽が日の出から日没まで動き、光の色と空も変わります。晴れ、薄もや、曇り、濃霧、ゴールデンアワー、ブルーアワー、月夜をワンクリックで。空気遠近、雲の影、土／草地／濡れたアスファルトの地面も。',
+   'Drag the time and the sun travels from sunrise to sunset, with light color and sky following along. One click for clear, hazy, overcast, foggy, golden hour, blue hour or moonlit night. Plus aerial haze, cloud shadows and dirt / grass / wet asphalt ground.'),
+ '室外':('屋外','Outdoor'),
+ '新的「环境」面板，分室内 / 室外；室外是物理天空加真的太阳和月亮':('新しい「環境」パネル。屋内／屋外を切り替え、屋外は物理的な空に本物の太陽と月','New Environment panel with Indoor / Outdoor; outdoor uses a physical sky with a real sun and moon'),
+ '时间滑条：0～24 点，太阳高度、方向、颜色、亮度一起变；夜里换成月光加星空':('時間スライダー：0〜24 時で、太陽の高さ・向き・色・明るさが連動。夜は月明かりと星空に','Time slider from 0 to 24h: sun height, direction, color and brightness all follow; at night it switches to moonlight and stars'),
+ '七种天气一键套用：晴天、薄雾、阴天、大雾、黄金时刻、蓝调时刻、月夜':('7 種類の天気をワンクリック：晴れ、薄もや、曇り、濃霧、ゴールデンアワー、ブルーアワー、月夜','Seven one-click weathers: clear, hazy, overcast, foggy, golden hour, blue hour, moonlit night'),
+ '远景雾（大气透视）、会飘的云影、一键地面：土地、草地、湿柏油路（带水洼反光）、沙地、水泥地':('空気遠近、流れる雲の影、ワンクリックの地面：土、草地、濡れたアスファルト（水たまりの反射つき）、砂地、コンクリート','Aerial haze, drifting cloud shadows and one-click ground: dirt, grass, wet asphalt (with reflective puddles), sand, concrete'),
+ '室外的雾改成包住场景的体积盒子，太阳穿过去就有光柱':('屋外の霧はシーンを包むボリュームボックスに。太陽が差し込むと光の筋が出ます','Outdoor fog is now a volume box around the scene, so sunlight cuts through it in visible shafts'),
+})

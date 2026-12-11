@@ -13,10 +13,10 @@
 bl_info = {
     "name": "XM_Cinema",
     "author": "XM",
-    "version": (0, 2, 1),
+    "version": (0, 3, 0),
     "blender": (4, 2, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Cinema",
-    "description": "电影感气氛图 / 小短片：镜头表 + 一键运镜、自由灯光 + 灯组批量管理、体积雾、调色 / 颗粒 / 眩光 / 色散 / 暗角 / 像素化、批量渲染",
+    "description": "电影感气氛图 / 小短片：镜头表 + 一键运镜、自由灯光 + 灯组批量管理、室外天空 / 时间 / 天气 / 地面 / 云影、体积雾和远景雾、调色 / 颗粒 / 眩光 / 色散 / 暗角 / 像素化、批量渲染",
     "category": "Render",
     "doc_url": "https://caoluofei.github.io/xm-tools/",
 }
@@ -537,15 +537,35 @@ def apply_world(scene):
     nt = world_nodes(scene)
     N = nt.nodes
     out = next((n for n in N if n.type == 'OUTPUT_WORLD'), None) or N.new('ShaderNodeOutputWorld')
-    bg = N.get("XMC_BG")
-    if bg is None:
-        bg = N.new('ShaderNodeBackground')
-        bg.name, bg.location = "XMC_BG", (out.location.x - 250, out.location.y + 80)
-    bg.inputs['Color'].default_value = (*p.world_color, 1.0)
-    bg.inputs['Strength'].default_value = p.world_strength
-    nt.links.new(bg.outputs[0], out.inputs['Surface'])
+    if p.env_mode == 'OUTDOOR':
+        try:
+            apply_outdoor(scene, nt, out)
+        except Exception as e:
+            print("XM_Cinema 室外环境出错：", e)
+    else:
+        for n in list(N):
+            if n.name.startswith("XMC_Sky"):
+                N.remove(n)
+        bg = N.get("XMC_BG")
+        if bg is None:
+            bg = N.new('ShaderNodeBackground')
+            bg.name, bg.location = "XMC_BG", (out.location.x - 250, out.location.y + 80)
+        bg.inputs['Color'].default_value = (*p.world_color, 1.0)
+        bg.inputs['Strength'].default_value = p.world_strength
+        nt.links.new(bg.outputs[0], out.inputs['Surface'])
+        for name in ("XMC_地面", "XMC_云影"):
+            ob = bpy.data.objects.get(name)
+            if ob:
+                ob.hide_render = ob.hide_viewport = True
+        og = bpy.data.collections.get(GROUP_PREFIX + "室外")
+        if og:
+            og.hide_render = og.hide_viewport = True
     vol = N.get("XMC_Fog")
-    if p.fog > 0:
+    _fog_box(p)
+    if p.env_mode == 'OUTDOOR' and vol is not None:
+        N.remove(vol)
+        vol = None
+    if p.fog > 0 and p.env_mode != 'OUTDOOR':
         if vol is None:
             vol = N.new('ShaderNodeVolumePrincipled')
             vol.name, vol.location = "XMC_Fog", (out.location.x - 250, out.location.y - 200)
@@ -562,8 +582,463 @@ def apply_world(scene):
         N.remove(vol)
 
 
+def _fog_box(p):
+    """室外的雾：一个包住场景的体积盒子（世界体积和物理天空一起用会出问题）。"""
+    ob = bpy.data.objects.get("XMC_雾")
+    if p.env_mode != 'OUTDOOR' or p.fog <= 0:
+        if ob:
+            ob.hide_render = ob.hide_viewport = True
+        return
+    rad = float(p.get("_rad", 1.0))
+    zmin = float(p.get("_zmin", 0.0))
+    if ob is None:
+        me = bpy.data.meshes.new("XMC_雾")
+        v = [(x, y, z) for z in (0, 1) for y in (-1, 1) for x in (-1, 1)]
+        f = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+        me.from_pydata(v, [], f)
+        ob = bpy.data.objects.new("XMC_雾", me)
+        root_coll().objects.link(ob)
+        ob.display_type = 'BOUNDS'
+    ob.hide_render = ob.hide_viewport = False
+    ob.hide_select = True
+    c = bounds([o for o in bpy.context.scene.objects if o.type == 'MESH' and not o.name.startswith("XMC_")
+                and o.visible_get()])[0] if bpy.context.scene.objects else Vector((0, 0, 0))
+    ob.location = (c.x, c.y, zmin - rad * 0.2)
+    ob.scale = (rad * 30, rad * 30, rad * 14)
+    m, nt = _mat("XMC_雾")
+    N, L = nt.nodes, nt.links.new
+    o = N.new('ShaderNodeOutputMaterial'); o.location = (300, 0)
+    v = N.new('ShaderNodeVolumePrincipled'); v.location = (0, 0)
+    v.inputs['Color'].default_value = (*p.fog_color, 1.0)
+    v.inputs['Density'].default_value = p.fog * p.fog * 0.6 / max(rad, 0.05)
+    v.inputs['Anisotropy'].default_value = 0.6
+    L(v.outputs[0], o.inputs['Volume'])
+    ob.data.materials.clear()
+    ob.data.materials.append(m)
+
+
 def world_update(self, context):
     apply_world(context.scene)
+
+
+# ================================================================ 室外：时间、天气、天空、地面、云影
+
+WEATHERS = [
+    ('CLEAR', "晴天", "干净的蓝天，太阳硬朗"),
+    ('HAZY', "薄雾", "空气有点脏，远处发白，很有纵深"),
+    ('OVERCAST', "阴天", "太阳躲在云后面，影子又软又淡"),
+    ('FOGGY', "大雾", "雾气很重，只看得清近处"),
+    ('GOLDEN', "黄金时刻", "日落前，暖金色的低角度阳光"),
+    ('BLUE', "蓝调时刻", "太阳刚落山，天是深蓝色"),
+    ('NIGHT', "月夜", "月光加星空，适合配霓虹和路灯"),
+]
+# 时间, 阴天程度, 远景雾, 体积雾, 云影, 调色
+WEATHER_SET = {
+    'CLEAR':    (10.0, 0.0, 0.2, 0.0, 0.35, 'TEAL'),
+    'HAZY':     (15.0, 0.15, 0.6, 0.2, 0.2, 'WARM'),
+    'OVERCAST': (13.0, 0.85, 0.45, 0.0, 0.0, 'BLEACH'),
+    'FOGGY':    (9.0, 0.7, 0.8, 0.6, 0.0, 'COLD'),
+    'GOLDEN':   (17.6, 0.0, 0.3, 0.12, 0.3, 'WARM'),
+    'BLUE':     (18.9, 0.0, 0.35, 0.2, 0.0, 'COLD'),
+    'NIGHT':    (23.0, 0.0, 0.3, 0.25, 0.0, 'COLD'),
+}
+
+GROUNDS = [('NONE', "不要地面", ""), ('DIRT', "土地", ""), ('GRASS', "草地", ""),
+           ('ASPHALT', "湿柏油路", "有水洼，会反光，夜景和霓虹最出片"), ('SAND', "沙地", ""),
+           ('CONCRETE', "水泥地", "")]
+
+
+def kelvin(k):
+    """色温 → RGB（近似黑体），亮度归一。"""
+    t = k / 100.0
+    r = 255 if t <= 66 else 329.7 * ((t - 60) ** -0.1332)
+    g = 99.47 * math.log(t) - 161.12 if t <= 66 else 288.12 * ((t - 60) ** -0.0755)
+    b = 255 if t >= 66 else (0 if t <= 19 else 138.52 * math.log(t - 10) - 305.04)
+    c = [min(max(v, 0), 255) / 255 for v in (r, g, b)]
+    m = max(c)
+    return tuple(v / m for v in c)
+
+
+def sun_state(p):
+    """按时间算太阳：返回 (仰角度数, 方位角度数, 朝太阳的方向向量)。"""
+    t = p.time_of_day
+    elev = 62 * math.sin(math.pi * (t - 6) / 12)            # 6 点升、12 点最高、18 点落
+    az = p.sun_heading + (t - 12) * 13                       # 一天里从一边扫到另一边
+    e, a = math.radians(elev), math.radians(az)
+    d = Vector((math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e)))
+    return elev, az, d
+
+
+def sun_look(p):
+    """按太阳高度给：阳光颜色、阳光强度、天空强度、夜晚程度、远景雾颜色。"""
+    elev, _, _ = sun_state(p)
+    day = smooth((elev + 4) / 14)                            # 地平线下 4° 开始亮，10° 完全白天
+    night = 1 - smooth((elev + 10) / 10)
+    k = 1900 + 4100 * smooth(elev / 35)                      # 低角度暖、高角度白
+    col = kelvin(k)
+    oc = p.overcast
+    if oc > 0:                                               # 阴天：颜色往中性灰白靠
+        col = tuple(c + (0.9 - c) * oc * 0.8 for c in col)
+    energy = (0.9 + 2.3 * smooth(elev / 30)) * smooth((elev + 1) / 7) * (1 - 0.85 * oc)
+    sky = 0.18 * day * (0.45 + 0.55 * smooth(elev / 30)) * (1 - 0.4 * oc)
+    # 远景雾颜色：白天蓝白、低太阳偏暖、夜里深蓝
+    warm = 1 - smooth(elev / 25)
+    haze = tuple((0.55 + 0.35 * warm * r) * (0.25 + 0.75 * day) for r in (1.0, 0.75, 0.55))
+    haze = tuple(h * (1 - warm) + h * warm for h in haze)
+    blue = (0.50 * day + 0.012, 0.62 * day + 0.016, 0.85 * day + 0.03)
+    haze = tuple(b * (1 - warm * day) + h * warm * day for b, h in zip(blue, haze))
+    if oc > 0:
+        g = sum(haze) / 3
+        haze = tuple(h + (g - h) * oc for h in haze)
+    return col, energy, sky, day, night, haze
+
+
+def _outdoor_group():
+    g = bpy.data.collections.get(GROUP_PREFIX + "室外")
+    if g is None or g.name not in [c.name for c in light_root().children]:
+        g = new_group("室外")
+    return g
+
+
+def _managed_light(group, name, ltype):
+    ob = bpy.data.objects.get(name)
+    if ob is None or ob.type != 'LIGHT':
+        ld = bpy.data.lights.new(name, ltype)
+        ob = bpy.data.objects.new(name, ld)
+        group.objects.link(ob)
+        ob["xmc_kind"] = "OUTDOOR"
+    return ob
+
+
+def _subject_all():
+    objs = [o for o in bpy.context.scene.objects
+            if o.type == 'MESH' and not o.name.startswith("XMC_") and o.visible_get()]
+    if not objs:
+        return Vector((0, 0, 0)), 1.0, 0.0
+    c, r = bounds(objs)
+    zmin = min((o.matrix_world @ Vector(v)).z for o in objs for v in o.bound_box)
+    return c, r, zmin
+
+
+def apply_outdoor(scene, nt, out):
+    p = scene.xmc
+    N, L = nt.nodes, nt.links.new
+    elev, az, d = sun_state(p)
+    col, energy, sky_s, day, night, haze = sun_look(p)
+    center, rad, zmin = _subject_all()
+    p["_rad"], p["_zmin"] = rad, zmin
+
+    for n in ("XMC_BG",):
+        if N.get(n):
+            N.remove(N[n])
+
+    def node(name, typ, loc):
+        n = N.get(name)
+        if n is None or n.bl_idname != typ:
+            if n:
+                N.remove(n)
+            n = N.new(typ)
+            n.name = name
+        n.location = loc
+        return n
+    x0, y0 = out.location.x, out.location.y
+    sky = node("XMC_SkyTex", 'ShaderNodeTexSky', (x0 - 900, y0 + 200))
+    for t in ('MULTIPLE_SCATTERING', 'NISHITA'):
+        try:
+            sky.sky_type = t
+            break
+        except Exception:
+            continue
+    sky.sun_disc = False                    # 太阳圆盘交给真的太阳灯，免得两个太阳
+    sky.sun_elevation = math.radians(max(elev, 0.5))
+    sky.sun_rotation = math.radians(az)
+    sky.altitude = 100.0
+    for a, v in (('air_density', 1.0), ('aerosol_density', 1.0 + 4 * p.haze), ('dust_density', 1.0 + 4 * p.haze)):
+        if hasattr(sky, a):
+            try:
+                setattr(sky, a, v)
+            except Exception:
+                pass
+    bg_day = node("XMC_SkyDay", 'ShaderNodeBackground', (x0 - 650, y0 + 200))
+    L(sky.outputs[0], bg_day.inputs['Color'])
+    bg_day.inputs['Strength'].default_value = sky_s
+    # 阴天：叠一层灰白的天光
+    bg_oc = node("XMC_SkyOvercast", 'ShaderNodeBackground', (x0 - 650, y0 + 50))
+    bg_oc.inputs['Color'].default_value = (0.7, 0.74, 0.8, 1)
+    bg_oc.inputs['Strength'].default_value = 0.45 * p.overcast * (0.15 + 0.85 * day)
+    # 夜空 + 星星
+    tc = node("XMC_SkyCoord", 'ShaderNodeTexCoord', (x0 - 1300, y0 - 200))
+    nz = node("XMC_SkyStarNoise", 'ShaderNodeTexNoise', (x0 - 1100, y0 - 200))
+    nz.inputs['Scale'].default_value = 500.0
+    try:
+        nz.inputs['Detail'].default_value = 0.0
+    except Exception:
+        pass
+    L(tc.outputs['Generated'], nz.inputs['Vector'])
+    mr = node("XMC_SkyStarMask", 'ShaderNodeMapRange', (x0 - 900, y0 - 200))
+    mr.inputs['From Min'].default_value = 0.78
+    mr.inputs['From Max'].default_value = 0.81
+    L(nz.outputs['Fac'], mr.inputs['Value'])
+    stars = node("XMC_SkyStarMul", 'ShaderNodeMath', (x0 - 750, y0 - 200))
+    stars.operation = 'MULTIPLY'
+    stars.inputs[1].default_value = 0.6 * night * (1 if p.stars else 0) * (1 - p.overcast)
+    L(mr.outputs['Result'], stars.inputs[0])
+    nb = node("XMC_SkyNightAdd", 'ShaderNodeMath', (x0 - 600, y0 - 200))
+    nb.operation = 'ADD'
+    nb.inputs[1].default_value = 0.0
+    L(stars.outputs[0], nb.inputs[0])
+    bg_night = node("XMC_SkyNight", 'ShaderNodeBackground', (x0 - 450, y0 - 150))
+    comb = node("XMC_SkyNightCol", 'ShaderNodeMix', (x0 - 500, y0 - 300))
+    comb.data_type = 'RGBA'
+    comb.blend_type = 'ADD'
+    _sock(comb.inputs, 'Factor', 'VALUE').default_value = 1.0
+    _sock(comb.inputs, 'A', 'RGBA').default_value = (0.006, 0.009, 0.02, 1)
+    L(nb.outputs[0], _sock(comb.inputs, 'B', 'RGBA'))
+    L(_sock(comb.outputs, 'Result', 'RGBA'), bg_night.inputs['Color'])
+    bg_night.inputs['Strength'].default_value = 1.0 * (1 - day * 0.95)
+    a1 = node("XMC_SkyAdd1", 'ShaderNodeAddShader', (x0 - 300, y0 + 100))
+    a2 = node("XMC_SkyAdd2", 'ShaderNodeAddShader', (x0 - 150, y0 + 50))
+    L(bg_day.outputs[0], a1.inputs[0])
+    L(bg_oc.outputs[0], a1.inputs[1])
+    L(a1.outputs[0], a2.inputs[0])
+    L(bg_night.outputs[0], a2.inputs[1])
+    L(a2.outputs[0], out.inputs['Surface'])
+
+    # 太阳和月亮：放在「室外」灯组里，灯组面板里一样能开关、调亮暗
+    g = _outdoor_group()
+    g.hide_render = g.hide_viewport = False
+    sun = _managed_light(g, "XMC_太阳", 'SUN')
+    sun.data.color = col
+    sun.data.energy = energy
+    sun.data.angle = math.radians(0.6 + 30 * p.overcast)
+    sun.hide_render = sun.hide_viewport = energy <= 0.001
+    sun.location = center + d * rad * 6
+    sun.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
+    moon = _managed_light(g, "XMC_月亮", 'SUN')
+    ma = math.radians(p.sun_heading + 160)
+    md = Vector((math.sin(ma) * 0.75, math.cos(ma) * 0.75, 0.66))
+    moon.data.color = (0.55, 0.68, 1.0)
+    moon.data.energy = 0.35 * night * (1 - 0.8 * p.overcast)
+    moon.data.angle = math.radians(1.0)
+    moon.hide_render = moon.hide_viewport = night < 0.02
+    moon.location = center + md * rad * 6
+    moon.rotation_euler = (-md).to_track_quat('-Z', 'Y').to_euler()
+
+    _apply_ground(p, center, rad, zmin)
+    _apply_clouds(p, center, rad, zmin, d)
+    # 远景雾要用深度通道
+    try:
+        bpy.context.view_layer.use_pass_z = True
+    except Exception:
+        pass
+    p["_haze"] = list(haze)
+
+
+def _mat(name):
+    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    try:
+        m.use_nodes = True
+    except Exception:
+        pass
+    nt = m.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    return m, nt
+
+
+GROUND_LOOK = {   # 颜色A, 颜色B, 粗糙度, 凹凸, 纹理大小(×半径)
+    'DIRT':     ((0.13, 0.09, 0.06), (0.23, 0.17, 0.11), 0.95, 0.35, 0.6),
+    'GRASS':    ((0.03, 0.07, 0.02), (0.08, 0.15, 0.04), 0.85, 0.3, 0.4),
+    'ASPHALT':  ((0.015, 0.015, 0.017), (0.04, 0.04, 0.045), 0.55, 0.15, 0.8),
+    'SAND':     ((0.42, 0.33, 0.22), (0.55, 0.45, 0.32), 0.9, 0.2, 1.2),
+    'CONCRETE': ((0.22, 0.22, 0.21), (0.33, 0.32, 0.30), 0.8, 0.12, 1.0),
+}
+
+
+def _apply_ground(p, center, rad, zmin):
+    ob = bpy.data.objects.get("XMC_地面")
+    if p.ground == 'NONE':
+        if ob:
+            ob.hide_render = ob.hide_viewport = True
+        return
+    if ob is None:
+        me = bpy.data.meshes.new("XMC_地面")
+        me.from_pydata([(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)], [], [(0, 1, 2, 3)])
+        ob = bpy.data.objects.new("XMC_地面", me)
+        root_coll().objects.link(ob)
+    ob.hide_render = ob.hide_viewport = False
+    ob.hide_select = True
+    ob.location = (center.x, center.y, zmin)
+    ob.scale = (rad * 120, rad * 120, 1)
+    ca, cb, rough, bump, sc = GROUND_LOOK[p.ground]
+    m, nt = _mat("XMC_地面_" + p.ground)
+    N, L = nt.nodes, nt.links.new
+    o = N.new('ShaderNodeOutputMaterial'); o.location = (600, 0)
+    bs = N.new('ShaderNodeBsdfPrincipled'); bs.location = (300, 0)
+    tc = N.new('ShaderNodeTexCoord'); tc.location = (-900, 0)
+    mp = N.new('ShaderNodeMapping'); mp.location = (-700, 0)
+    mp.inputs['Scale'].default_value = (1 / (rad * sc),) * 3
+    L(tc.outputs['Object'], mp.inputs['Vector'])
+    # Object 坐标被地面的缩放压扁了，用 Generated 更稳：换成世界坐标
+    geo = N.new('ShaderNodeNewGeometry'); geo.location = (-900, -200)
+    L(geo.outputs['Position'], mp.inputs['Vector'])
+    big = N.new('ShaderNodeTexNoise'); big.location = (-450, 150)
+    big.inputs['Scale'].default_value = 0.8
+    big.inputs['Detail'].default_value = 6
+    L(mp.outputs['Vector'], big.inputs['Vector'])
+    fine = N.new('ShaderNodeTexNoise'); fine.location = (-450, -150)
+    fine.inputs['Scale'].default_value = 25
+    fine.inputs['Detail'].default_value = 8
+    L(mp.outputs['Vector'], fine.inputs['Vector'])
+    mx = N.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.location = (0, 150)
+    _sock(mx.inputs, 'A', 'RGBA').default_value = (*ca, 1)
+    _sock(mx.inputs, 'B', 'RGBA').default_value = (*cb, 1)
+    L(big.outputs['Fac'], _sock(mx.inputs, 'Factor', 'VALUE'))
+    L(_sock(mx.outputs, 'Result', 'RGBA'), bs.inputs['Base Color'])
+    bp = N.new('ShaderNodeBump'); bp.location = (0, -200)
+    bp.inputs['Strength'].default_value = bump
+    bp.inputs['Distance'].default_value = rad * 0.01
+    L(fine.outputs['Fac'], bp.inputs['Height'])
+    L(bp.outputs['Normal'], bs.inputs['Normal'])
+    if p.ground == 'ASPHALT':
+        # 水洼：大噪点低的地方变成光滑的水面，颜色也更深
+        mr = N.new('ShaderNodeMapRange'); mr.location = (-150, 0)
+        mr.inputs['From Min'].default_value = 0.42
+        mr.inputs['From Max'].default_value = 0.47
+        mr.inputs['To Min'].default_value = 0.03
+        mr.inputs['To Max'].default_value = rough
+        L(big.outputs['Fac'], mr.inputs['Value'])
+        L(mr.outputs['Result'], bs.inputs['Roughness'])
+    else:
+        bs.inputs['Roughness'].default_value = rough
+    L(bs.outputs[0], o.inputs['Surface'])
+    ob.data.materials.clear()
+    ob.data.materials.append(m)
+
+
+def _apply_clouds(p, center, rad, zmin, d):
+    ob = bpy.data.objects.get("XMC_云影")
+    if p.clouds <= 0 or p.time_of_day < 5.5 or p.time_of_day > 19:
+        if ob:
+            ob.hide_render = ob.hide_viewport = True
+        return
+    if ob is None:
+        me = bpy.data.meshes.new("XMC_云影")
+        me.from_pydata([(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)], [], [(0, 1, 2, 3)])
+        ob = bpy.data.objects.new("XMC_云影", me)
+        root_coll().objects.link(ob)
+        for a in ('visible_camera', 'visible_diffuse', 'visible_glossy', 'visible_transmission',
+                  'visible_volume_scatter'):
+            try:
+                setattr(ob, a, False)
+            except Exception:
+                pass
+        ob.display_type = 'WIRE'
+    ob.hide_render = False
+    ob.hide_viewport = False                 # 线框显示；摄像机看不到它，只投影
+    ob.hide_select = True
+    ob.location = (center.x, center.y, zmin + rad * 12)
+    ob.scale = (rad * 160, rad * 160, 1)
+    m, nt = _mat("XMC_云影")
+    for a, v in (('blend_method', 'HASHED'), ('surface_render_method', 'DITHERED'), ('use_transparent_shadow', True)):
+        try:
+            setattr(m, a, v)
+        except Exception:
+            pass
+    N, L = nt.nodes, nt.links.new
+    o = N.new('ShaderNodeOutputMaterial'); o.location = (600, 0)
+    geo = N.new('ShaderNodeNewGeometry'); geo.location = (-900, 0)
+    mp = N.new('ShaderNodeMapping'); mp.location = (-700, 0)
+    mp.inputs['Scale'].default_value = (1 / (rad * 6),) * 3
+    try:   # 云慢慢飘
+        drv = mp.inputs['Location'].driver_add("default_value", 0).driver
+        drv.type = 'SCRIPTED'
+        drv.expression = "frame*%.5f" % (0.004 * p.cloud_speed)
+    except Exception:
+        pass
+    L(geo.outputs['Position'], mp.inputs['Vector'])
+    nz = N.new('ShaderNodeTexNoise'); nz.location = (-450, 0)
+    nz.inputs['Scale'].default_value = 1.0
+    nz.inputs['Detail'].default_value = 5
+    L(mp.outputs['Vector'], nz.inputs['Vector'])
+    mr = N.new('ShaderNodeMapRange'); mr.location = (-200, 0)
+    cut = 0.62 - 0.22 * p.clouds
+    mr.inputs['From Min'].default_value = cut
+    mr.inputs['From Max'].default_value = cut + 0.08
+    mr.inputs['To Min'].default_value = 0.0
+    mr.inputs['To Max'].default_value = 0.85
+    L(nz.outputs['Fac'], mr.inputs['Value'])
+    tr = N.new('ShaderNodeBsdfTransparent'); tr.location = (100, 100)
+    df = N.new('ShaderNodeBsdfDiffuse'); df.location = (100, -100)
+    df.inputs['Color'].default_value = (0, 0, 0, 1)
+    ms = N.new('ShaderNodeMixShader'); ms.location = (350, 0)
+    L(mr.outputs['Result'], ms.inputs['Fac'])
+    L(tr.outputs[0], ms.inputs[1])
+    L(df.outputs[0], ms.inputs[2])
+    L(ms.outputs[0], o.inputs['Surface'])
+    ob.data.materials.clear()
+    ob.data.materials.append(m)
+
+
+class XMC_OT_weather(Operator):
+    bl_idname = "xmc.weather"
+    bl_label = "套用天气"
+    bl_description = "时间、阴晴、远景雾、体积雾、云影和调色一起配好；套用以后每一项都还能自己再调"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        p = P(context)
+        t, oc, hz, fog, cl, grade = WEATHER_SET[p.weather]
+        _BUSY[0] = True
+        try:
+            p.env_mode = 'OUTDOOR'
+            p.time_of_day, p.overcast, p.haze, p.fog, p.clouds = t, oc, hz, fog, cl
+            p.stars = p.weather == 'NIGHT'
+            p.grade = grade
+            p.fog_color = (0.75, 0.8, 0.9) if p.weather != 'GOLDEN' else (1.0, 0.8, 0.6)
+            if p.ground == 'NONE':
+                p.ground = 'ASPHALT' if p.weather == 'NIGHT' else 'DIRT'
+        finally:
+            _BUSY[0] = False
+        apply_world(context.scene)
+        apply_post(context.scene)
+        return {'FINISHED'}
+
+
+def outdoor_update(self, context):
+    if _BUSY[0]:
+        return
+    apply_world(context.scene)
+    apply_post(context.scene)
+
+
+def _haze(scene, p, ng, rl, src, x):
+    """远景雾（大气透视）：按深度把远处往雾色上推，天空本身不动。"""
+    N, L = ng.nodes, ng.links.new
+    dep = rl.outputs.get('Depth') or rl.outputs.get('Z')
+    if dep is None or not dep.enabled:
+        return src
+    rad = float(p.get("_rad", 1.0))
+    col = p.get("_haze", [0.5, 0.6, 0.8])
+    start, rng = rad * 3, rad * 90
+    a = _math(N, 'SUBTRACT', "XMC_HazeA", (x, -300), v1=start)
+    L(dep, a.inputs[0])
+    b = _math(N, 'DIVIDE', "XMC_HazeB", (x + 120, -300), v1=rng, clamp=True)
+    L(a.outputs[0], b.inputs[0])
+    c = _math(N, 'POWER', "XMC_HazeC", (x + 240, -300), v1=0.7)
+    L(b.outputs[0], c.inputs[0])
+    sk = _math(N, 'LESS_THAN', "XMC_HazeSky", (x + 120, -450), v1=rad * 5000)   # 天空的深度是无限远
+    L(dep, sk.inputs[0])
+    f = _math(N, 'MULTIPLY', "XMC_HazeF", (x + 360, -350))
+    L(c.outputs[0], f.inputs[0])
+    L(sk.outputs[0], f.inputs[1])
+    f2 = _math(N, 'MULTIPLY', "XMC_HazeF2", (x + 480, -350), v1=0.92 * p.haze)
+    L(f.outputs[0], f2.inputs[0])
+    _, fac, A, B, out = _mix(N, 'MIX', "XMC_HazeMix", (x + 600, 0))
+    L(f2.outputs[0], fac)
+    L(src, A)
+    B.default_value = (*col[:3], 1.0)
+    return out
 
 
 # ================================================================ 画面（合成器后期）
@@ -927,7 +1402,7 @@ def remove_post(ng):
 
 
 def apply_post(scene):
-    """后期链：渲染 → 色散 → 泛光 → 眩光 → 调色 → 暗角 → 颗粒 → 像素化 → 输出。
+    """后期链：渲染 → 远景雾 → 色散 → 泛光 → 眩光 → 调色 → 暗角 → 颗粒 → 像素化 → 输出。
     哪一步出错就跳过哪一步，整条出错就直连，保证不会黑屏。"""
     p = scene.xmc
     try:
@@ -942,6 +1417,8 @@ def apply_post(scene):
         return
     N, L = ng.nodes, ng.links.new
     steps = []
+    if p.env_mode == 'OUTDOOR' and p.haze > 0:
+        steps.append(lambda src, x: _haze(scene, p, ng, rl, src, x))
     if p.ca > 0:
         def ca(src, x):
             n = _new(N, "XMC_Lens", (x, 0), 'CompositorNodeLensdist')
@@ -1082,6 +1559,22 @@ class XMC_Props(PropertyGroup):
                                      default=(1.0, 0.85, 0.7))
 
     world_on: BoolProperty(name="管理世界环境", default=True, update=world_update)
+    env_mode: EnumProperty(name="场景", items=[('INDOOR', "室内 / 纯色背景", ""), ('OUTDOOR', "室外", "物理天空、太阳、天气、地面")],
+                           default='OUTDOOR', update=outdoor_update)
+    weather: EnumProperty(name="天气", items=WEATHERS, default='GOLDEN')
+    time_of_day: FloatProperty(name="时间", default=17.6, min=0.0, max=24.0, update=outdoor_update,
+                               description="几点钟。6 点日出、12 点最高、18 点日落")
+    sun_heading: FloatProperty(name="太阳方位", default=200.0, min=0.0, max=360.0, update=outdoor_update,
+                               description="中午时太阳在哪个方向（0 = +Y，90 = +X）")
+    overcast: FloatProperty(name="阴天", default=0.0, min=0, max=1, update=outdoor_update,
+                            description="越大太阳越软越暗、天越灰")
+    haze: FloatProperty(name="远景雾", default=0.4, min=0, max=1, update=outdoor_update,
+                        description="大气透视：越远越淡越偏天色，室外的纵深感靠它")
+    clouds: FloatProperty(name="云影", default=0.3, min=0, max=1, update=outdoor_update,
+                          description="天上的云投到地上的大块阴影")
+    cloud_speed: FloatProperty(name="云速", default=1.0, min=0, max=10, update=outdoor_update)
+    stars: BoolProperty(name="星星", default=True, update=outdoor_update)
+    ground: EnumProperty(name="地面", items=GROUNDS, default='NONE', update=outdoor_update)
     world_color: FloatVectorProperty(name="环境颜色", subtype='COLOR', size=3, min=0, max=1,
                                      default=(0.2, 0.22, 0.3), update=world_update)
     world_strength: FloatProperty(name="环境亮度", default=0.05, min=0, max=5, update=world_update)
@@ -1714,22 +2207,44 @@ class XMC_PT_lights(_Base, Panel):
 
 
 class XMC_PT_atmos(_Base, Panel):
-    bl_label = "环境和雾"
+    bl_label = "环境"
     bl_parent_id = "XMC_PT_main"
-    bl_options = {'DEFAULT_CLOSED'}
 
     def draw(self, context):
         p = P(context)
         lay = self.layout
-        lay.prop(p, "world_on")
-        col = lay.column()
-        col.enabled = p.world_on
-        row = col.row(align=True)
-        row.prop(p, "world_color", text="")
-        row.prop(p, "world_strength")
-        col.prop(p, "fog", slider=True)
+        lay.prop(p, "env_mode", expand=True)
+        if p.env_mode == 'OUTDOOR':
+            b = lay.box()
+            r = b.row(align=True)
+            r.prop(p, "weather", text="")
+            r.operator("xmc.weather", text="套用", icon=ic('WORLD'))
+            elev, _, _ = sun_state(p)
+            h = int(p.time_of_day) % 24
+            b.prop(p, "time_of_day", text="时间 %02d:%02d  太阳 %+d°" % (h, int((p.time_of_day % 1) * 60), round(elev)),
+                   slider=True)
+            b.prop(p, "sun_heading", slider=True)
+            r = b.row(align=True)
+            r.prop(p, "overcast", slider=True)
+            r.prop(p, "haze", slider=True)
+            r = b.row(align=True)
+            r.prop(p, "clouds", slider=True)
+            r.prop(p, "cloud_speed")
+            r = b.row(align=True)
+            r.prop(p, "ground", text="")
+            r.prop(p, "stars", toggle=True)
+            b.label(text="太阳和月亮在灯光面板的「室外」灯组里", icon=ic('INFO'))
+        else:
+            lay.prop(p, "world_on")
+            col = lay.column()
+            col.enabled = p.world_on
+            row = col.row(align=True)
+            row.prop(p, "world_color", text="")
+            row.prop(p, "world_strength")
+        c = lay.column()
+        c.prop(p, "fog", slider=True)
         if p.fog > 0:
-            col.prop(p, "fog_color")
+            c.prop(p, "fog_color")
 
 
 class XMC_PT_post(_Base, Panel):
@@ -1823,7 +2338,7 @@ classes = (XMC_Shot, XMC_Props,
            XMC_OT_shot_add, XMC_OT_shot_capture, XMC_OT_shot_to_view, XMC_OT_shot_remove,
            XMC_OT_shot_move, XMC_OT_shot_view, XMC_OT_play,
            XMC_OT_light_add, XMC_OT_mood, XMC_OT_group_new, XMC_OT_group_op, XMC_OT_light_op,
-           XMC_OT_render, XMC_OT_refresh,
+           XMC_OT_render, XMC_OT_refresh, XMC_OT_weather,
            XMC_UL_shots, XMC_PT_main, XMC_PT_shots, XMC_PT_lights, XMC_PT_atmos, XMC_PT_post,
            XMC_PT_output)
 
