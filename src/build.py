@@ -1,6 +1,6 @@
 """从 src/site/index.src.html 生成两个版本（路径都相对于仓库，换电脑、换对话都能直接跑）：
   xm-tools/index.html     GitHub 版：下载按钮直接链接 xm-tools/ 里的 .py
-  src/_artifact.html      Claude 网页版：三个插件的源码打包进页面（不进 git）
+  src/_artifact.html      Claude 网页版：全部插件的源码打包进页面（不进 git）
 
 插件源码就是 xm-tools/ 里的 .py 文件，直接改它们，再跑：  python3 src/build.py
 """
@@ -9,7 +9,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SRC = os.path.join(HERE, 'site', 'index.src.html')
 GH = os.path.join(ROOT, 'xm-tools')
-PLUGINS = {'__PY_JSON__': 'xm_studio.py', '__PY2_JSON__': 'xm_print.py', '__PY3_JSON__': 'xm_pixel.py'}
+PLUGINS = {'__PY_JSON__': 'xm_studio.py', '__PY2_JSON__': 'xm_print.py', '__PY3_JSON__': 'xm_pixel.py',
+           '__PY4_JSON__': 'xm_cinema.py'}
 
 sys.path.insert(0, os.path.join(HERE, 'i18n'))
 from dict import D

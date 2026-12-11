@@ -9,7 +9,7 @@
 | `src/site/index.src.html` | 网站源码（HTML + CSS + JS 全在一个文件里） |
 | `src/i18n/dict.py` | 中 → 日 / 英 翻译词典 `D = {中文: (日语, 英语)}`，新增文字时在末尾 `D.update({...})` |
 | `src/build.py` | 生成脚本 |
-| `xm-tools/xm_studio.py` `xm_print.py` `xm_pixel.py` | 三个已上线插件的源码，**直接改这里** |
+| `xm-tools/xm_cinema.py` `xm_studio.py` `xm_print.py` `xm_pixel.py` | 四个已上线插件的源码，**直接改这里**（XM_Cinema 排在网页第一个） |
 | `src/plugins/xm_blocks.py` | 还没上线的插件（XM_Blocks 掉落方块小游戏，1.2.0） |
 | `src/compose/` | 磁带机歌曲的生成脚本（`gen.py` 是公共函数；`sam.py`、`blender.py`、`rock.py` 各生成一组歌，输出的 JS 再贴进 `SONGS`） |
 
@@ -21,7 +21,7 @@ python3 src/build.py
 
 会生成两个文件：
 - `xm-tools/index.html`：GitHub 版，下载按钮直接链接 `xm-tools/` 里的 `.py`
-- `src/_artifact.html`：Claude 网页版，三个插件源码打包进页面（不进 git）。要更新 Claude 上的网页版，就把这个文件发布到 artifact `27797913-f681-48ad-89d2-0d402bd533d7`
+- `src/_artifact.html`：Claude 网页版，全部插件源码打包进页面（不进 git）。要更新 Claude 上的网页版，就把这个文件发布到 artifact `27797913-f681-48ad-89d2-0d402bd533d7`
 
 ## 约定
 

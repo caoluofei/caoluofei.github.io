@@ -310,3 +310,43 @@ D.update({
  '下载好了，在 Blender 里用「从磁盘安装」选它就行。':('ダウンロード完了。Blender の「ディスクからインストール」で選んでください。','Downloaded. Pick it with “Install from Disk” in Blender.'),
  '开始下载了，在 Blender 里用「从磁盘安装」选它就行。':('ダウンロードを開始しました。Blender の「ディスクからインストール」で選んでください。','Download started. Pick it with “Install from Disk” in Blender.'),
 })
+D.update({
+ '把模型拍成电影感气氛图和小短片：镜头表加一键运镜、随便加减的灯光和灯组、体积雾，再叠上调色、胶片颗粒、眩光、色散、暗角和动态模糊。':
+  ('モデルを映画っぽいムード画像やショートムービーに。ショットリストとワンクリックのカメラワーク、自由に増減できるライトとライトグループ、ボリュームフォグに、カラーグレーディング・フィルムグレイン・フレア・色収差・ビネット・モーションブラーを重ねられます。',
+   'Shoot your models as cinematic mood stills and short clips: a shot list with one-click camera moves, lights and light groups you can add or remove freely, volumetric fog, plus color grading, film grain, flares, chromatic aberration, vignette and motion blur.'),
+ '4.2 以上（5.3 实测）':('4.2 以上（5.3 で動作確認）','4.2 or later (tested on 5.3)'),
+ 'EEVEE 或 Cycles，画幅默认 2.39:1 宽银幕':('EEVEE または Cycles、画面比はデフォルトで 2.39:1 シネスコ','EEVEE or Cycles, 2.39:1 widescreen by default'),
+ '3D 视图 › 侧栏（N）› XM_Cinema':('3Dビューポート › サイドバー（N）› XM_Cinema','3D Viewport › Sidebar (N) › XM_Cinema'),
+ '下载 xm_cinema.py<i class="spk"></i><i class="spk"></i><i class="spk"></i>':('xm_cinema.py をダウンロード<i class="spk"></i><i class="spk"></i><i class="spk"></i>','Download xm_cinema.py<i class="spk"></i><i class="spk"></i><i class="spk"></i>'),
+ '镜头表':('ショットリスト','Shot list'),
+ '转到想要的角度，一键新建镜头；每个镜头单独设时长、焦段和景深，时间线自动排好、自动切机位。':
+  ('好きなアングルでワンクリックでショットを作成。ショットごとに長さ・焦点距離・被写界深度を設定でき、タイムラインの並べ替えとカメラの切り替えは自動です。',
+   'Frame the view you like and add a shot in one click. Each shot has its own length, focal length and depth of field; the timeline and camera cuts are set up automatically.'),
+ '一键运镜':('ワンクリックのカメラワーク','One-click camera moves'),
+ '推、拉、横移、升降、环绕、希区柯克变焦，再加一点手持晃动；镜头一直盯着瞄准点，拖小球就能改看哪。':
+  ('プッシュイン、プルアウト、トラック、クレーン、オービット、ドリーズームに手持ちの揺れも。カメラは常に照準点を向くので、小さな球をドラッグすれば視線を変えられます。',
+   'Push in, pull out, truck, crane, orbit and dolly zoom, with optional handheld shake. The camera always looks at an aim point; drag the little sphere to change where it looks.'),
+ '灯光和灯组':('ライトとライトグループ','Lights and light groups'),
+ '七套一键氛围：赛博霓虹、史诗神光、黄昏逆光、冷月夜等；也能一盏盏加。整组开关、只看一组、一起调亮暗和颜色。':
+  ('サイバーネオン、神々しい光、夕暮れの逆光、冷たい月夜など 7 種類のワンクリック雰囲気。ライトを 1 灯ずつ足すこともできます。グループごとにオン／オフ、ソロ、明るさと色の一括調整が可能。',
+   'Seven one-click moods such as Cyber Neon, Epic God Rays, Golden Backlight and Cold Moon, or add lights one by one. Switch, solo, brighten, dim and recolor a whole group at once.'),
+ '电影画面':('映画らしい画づくり','Cinematic look'),
+ '调色预设、泛光、宽银幕拉丝眩光、色散、暗角、会跳动的胶片颗粒、体积雾和动态模糊。':
+  ('カラーグレーディングのプリセット、ブルーム、アナモルフィックのストリークフレア、色収差、ビネット、動くフィルムグレイン、ボリュームフォグ、モーションブラー。',
+   'Color grading presets, bloom, anamorphic streak flares, chromatic aberration, vignette, moving film grain, volumetric fog and motion blur.'),
+ '批量出图':('まとめて書き出し','Batch output'),
+ '每个镜头出一张气氛图、每个镜头各一段视频，或者直接渲染整片，睡一觉起来全渲好。':
+  ('ショットごとにムード画像を 1 枚、ショットごとに動画を 1 本、または全編をまとめてレンダリング。寝ている間に全部仕上がります。',
+   'One mood still per shot, one video per shot, or the whole film in one go. Everything is done by the time you wake up.'),
+ '同一个测试模型用三种一键氛围渲出的气氛图':('同じテストモデルを 3 種類のワンクリック雰囲気でレンダリングしたムード画像','The same test model rendered with three one-click moods'),
+ '同一个测试模型，一键氛围：赛博霓虹 / 史诗神光 / 黄昏逆光。':('同じテストモデル、ワンクリック雰囲気：サイバーネオン／神々しい光／夕暮れの逆光。','The same test model, one-click moods: Cyber Neon / Epic God Rays / Golden Backlight.'),
+ '电影感气氛图':('映画風ムード画像','Cinematic mood stills'),
+ '模型的电影摄影棚。摆镜头、一键运镜、打氛围灯、加胶片和眩光，气氛图和小短片一次出。':
+  ('モデルのための映画スタジオ。ショットを組み、ワンクリックでカメラを動かし、雰囲気のあるライトを置き、フィルムとフレアを足して、ムード画像もショートムービーもまとめて書き出し。',
+   'A film studio for your models. Set up shots, add one-click camera moves and mood lighting, layer on film grain and flares, then output stills and short clips together.'),
+ '镜头表：从当前视角新建镜头，时长、焦段、景深分开设，时间线自动切机位':('ショットリスト：今のビューからショットを作成。長さ・焦点距離・被写界深度は個別に設定、タイムラインで自動的にカメラを切り替え','Shot list: add shots from the current view, with separate length, focal length and depth of field; the timeline cuts between cameras automatically'),
+ '一键运镜：推、拉、横移、升降、环绕、希区柯克变焦，加手持晃动':('ワンクリックのカメラワーク：プッシュイン、プルアウト、トラック、クレーン、オービット、ドリーズーム、手持ちの揺れ','One-click camera moves: push in, pull out, truck, crane, orbit, dolly zoom and handheld shake'),
+ '七套一键氛围和 11 种灯，灯组可以整组开关、独显、调亮暗、换颜色':('7 種類のワンクリック雰囲気と 11 種類のライト。ライトグループはまとめてオン／オフ、ソロ、明るさ調整、色の変更が可能','Seven one-click moods and 11 light types; light groups can be switched, soloed, brightened, dimmed and recolored as a whole'),
+ '调色、泛光、宽银幕拉丝眩光、色散、暗角、胶片颗粒、体积雾、动态模糊':('カラーグレーディング、ブルーム、アナモルフィックのストリークフレア、色収差、ビネット、フィルムグレイン、ボリュームフォグ、モーションブラー','Color grading, bloom, anamorphic streak flares, chromatic aberration, vignette, film grain, volumetric fog and motion blur'),
+ '批量出气氛图、每个镜头各一段视频，或者渲染整片':('ムード画像のまとめ書き出し、ショットごとの動画、または全編のレンダリング','Batch mood stills, one video per shot, or render the whole film'),
+})
