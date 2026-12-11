@@ -9,7 +9,7 @@
 | `src/site/index.src.html` | 网站源码（HTML + CSS + JS 全在一个文件里） |
 | `src/i18n/dict.py` | 中 → 日 / 英 翻译词典 `D = {中文: (日语, 英语)}`，新增文字时在末尾 `D.update({...})` |
 | `src/build.py` | 生成脚本 |
-| `xm-tools/xm_cinema.py` `xm_studio.py` `xm_print.py` `xm_pixel.py` | 四个已上线插件的源码，**直接改这里**（XM_Cinema 排在网页第一个） |
+| `xm-tools/xm_cinema.py` `xm_studio.py` `xm_print.py` `xm_pixel.py` | 四个已上线插件的源码，**直接改这里**（网页顺序：Studio、Cinema、Print、Pixel） |
 | `src/plugins/xm_blocks.py` | 还没上线的插件（XM_Blocks 掉落方块小游戏，1.2.0） |
 | `src/compose/` | 磁带机歌曲的生成脚本（`gen.py` 是公共函数；`sam.py`、`blender.py`、`rock.py` 各生成一组歌，输出的 JS 再贴进 `SONGS`） |
 
