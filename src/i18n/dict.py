@@ -338,7 +338,7 @@ D.update({
  '每个镜头出一张气氛图、每个镜头各一段视频，或者直接渲染整片，睡一觉起来全渲好。':
   ('ショットごとにムード画像を 1 枚、ショットごとに動画を 1 本、または全編をまとめてレンダリング。寝ている間に全部仕上がります。',
    'One mood still per shot, one video per shot, or the whole film in one go. Everything is done by the time you wake up.'),
- '同一个测试模型用三种一键氛围渲出的气氛图':('同じテストモデルを 3 種類のワンクリック雰囲気でレンダリングしたムード画像','The same test model rendered with three one-click moods'),
+ '同一个测试模型用三种一键氛围渲出的气氛图，做成像素画':('同じテストモデルを 3 種類のワンクリック雰囲気でレンダリングしたムード画像のドット絵','The same test model rendered with three one-click moods, as pixel art'),
  '同一个测试模型，一键氛围：赛博霓虹 / 史诗神光 / 黄昏逆光。':('同じテストモデル、ワンクリック雰囲気：サイバーネオン／神々しい光／夕暮れの逆光。','The same test model, one-click moods: Cyber Neon / Epic God Rays / Golden Backlight.'),
  '电影感气氛图':('映画風ムード画像','Cinematic mood stills'),
  '模型的电影摄影棚。摆镜头、一键运镜、打氛围灯、加胶片和眩光，气氛图和小短片一次出。':
