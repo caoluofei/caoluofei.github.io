@@ -350,4 +350,3 @@ D.update({
  '调色、泛光、宽银幕拉丝眩光、色散、暗角、胶片颗粒、体积雾、动态模糊':('カラーグレーディング、ブルーム、アナモルフィックのストリークフレア、色収差、ビネット、フィルムグレイン、ボリュームフォグ、モーションブラー','Color grading, bloom, anamorphic streak flares, chromatic aberration, vignette, film grain, volumetric fog and motion blur'),
  '批量出气氛图、每个镜头各一段视频，或者渲染整片':('ムード画像のまとめ書き出し、ショットごとの動画、または全編のレンダリング','Batch mood stills, one video per shot, or render the whole film'),
 })
-D.update({'摄影机脑袋的小人坐在沙发里举起双手，下面写着 ABSOLUTE CINEMA':('カメラ頭の小人がソファに座って両手を上げ、下に ABSOLUTE CINEMA の文字','A little camera-headed guy in an armchair raising both hands above the words ABSOLUTE CINEMA')})
