@@ -13,10 +13,10 @@
 bl_info = {
     "name": "XM_Cinema",
     "author": "XM",
-    "version": (0, 1, 0),
+    "version": (0, 2, 0),
     "blender": (4, 2, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Cinema",
-    "description": "电影感气氛图 / 小短片：镜头表 + 一键运镜、自由灯光 + 灯组批量管理、体积雾、调色 / 颗粒 / 眩光 / 色散 / 暗角、批量渲染",
+    "description": "电影感气氛图 / 小短片：镜头表 + 一键运镜、自由灯光 + 灯组批量管理、体积雾、调色 / 颗粒 / 眩光 / 色散 / 暗角 / 像素化、批量渲染",
     "category": "Render",
     "doc_url": "https://caoluofei.github.io/xm-tools/",
 }
@@ -845,6 +845,33 @@ def _grade(p, ng, src, x):
     return hs.outputs['Image']
 
 
+def _pixelate(p, ng, src, x):
+    """像素化：先压色阶（色块更干净），再把画面切成方块。"""
+    N, L = ng.nodes, ng.links.new
+    if p.pixel_steps > 0:
+        # 合成器里是线性颜色，直接压色阶暗部会糊成一片黑；先转成接近显示的亮度再压，压完转回来
+        def gam(name, g, loc, s_in):
+            n = _new(N, name, loc, 'CompositorNodeGamma', 'ShaderNodeGamma')
+            set_in(n, 'Gamma', g)
+            L(s_in, n.inputs[0])
+            return n.outputs[0]
+        a = gam("XMC_PxGamA", 1 / 2.2, (x - 150, 0), src)
+        po = _new(N, "XMC_Posterize", (x, 0), 'CompositorNodePosterize')
+        if not set_in(po, 'Steps', float(p.pixel_steps)):
+            po.inputs[1].default_value = p.pixel_steps
+        L(a, po.inputs['Image'])
+        src = gam("XMC_PxGamB", 2.2, (x + 100, 0), po.outputs['Image'])
+    px = _new(N, "XMC_Pixelate", (x + 200, 0), 'CompositorNodePixelate')
+    size = max(2, int(round(long_px(bpy.context.scene) / max(16, p.pixel_res))))
+    if not set_in(px, 'Size', size):
+        try:
+            px.pixel_size = size
+        except Exception:
+            pass
+    L(src, px.inputs[0])
+    return px.outputs[0]
+
+
 def remove_post(ng):
     for n in list(ng.nodes):
         if n.name.startswith("XMC_"):
@@ -852,7 +879,7 @@ def remove_post(ng):
 
 
 def apply_post(scene):
-    """后期链：渲染 → 色散 → 泛光 → 眩光 → 调色 → 暗角 → 颗粒 → 输出。
+    """后期链：渲染 → 色散 → 泛光 → 眩光 → 调色 → 暗角 → 颗粒 → 像素化 → 输出。
     哪一步出错就跳过哪一步，整条出错就直连，保证不会黑屏。"""
     p = scene.xmc
     try:
@@ -894,6 +921,8 @@ def apply_post(scene):
         steps.append(lambda src, x: _vignette(scene, p, ng, rl, src, x))
     if p.grain > 0:
         steps.append(lambda src, x: _grain(scene, p, ng, src, x))
+    if p.pixel_on:
+        steps.append(lambda src, x: _pixelate(p, ng, src, x))
     x = 0
     for fn in steps:
         try:
@@ -1036,6 +1065,12 @@ class XMC_Props(PropertyGroup):
     vig_size: FloatProperty(name="暗角范围", default=0.5, min=0, max=1, update=post_update)
     grain: FloatProperty(name="胶片颗粒", default=0.25, min=0, max=1, update=post_update)
     grain_size: FloatProperty(name="颗粒粗细", default=0.3, min=0, max=1, update=post_update)
+    pixel_on: BoolProperty(name="像素化", default=False, update=post_update,
+                           description="整个画面变成像素画，色块大小按长边格数算，换分辨率也一样")
+    pixel_res: IntProperty(name="长边格数", default=240, min=16, max=1920, update=post_update,
+                           description="画面长边切成多少格。越少像素块越大（320 像素风，160 很复古，64 超粗）")
+    pixel_steps: IntProperty(name="色阶", default=8, min=0, max=64, update=post_update,
+                             description="每个颜色通道留几级。越少越像老游戏机；0 = 不压色")
 
     aspect: EnumProperty(name="画幅", items=[a[:3] for a in ASPECTS], default='239', update=render_update)
     res: IntProperty(name="长边像素", default=1920, min=256, max=8192, update=render_update)
@@ -1688,6 +1723,12 @@ class XMC_PT_post(_Base, Panel):
         r = b.row(align=True)
         r.prop(p, "grain", slider=True)
         r.prop(p, "grain_size", text="粗细", slider=True)
+        b = lay.box()
+        b.prop(p, "pixel_on", icon=ic('TEXTURE'))
+        if p.pixel_on:
+            r = b.row(align=True)
+            r.prop(p, "pixel_res")
+            r.prop(p, "pixel_steps")
         lay.label(text="后期效果要在「渲染」视图或渲染图里才看得到", icon=ic('INFO'))
 
 

@@ -350,3 +350,17 @@ D.update({
  '调色、泛光、宽银幕拉丝眩光、色散、暗角、胶片颗粒、体积雾、动态模糊':('カラーグレーディング、ブルーム、アナモルフィックのストリークフレア、色収差、ビネット、フィルムグレイン、ボリュームフォグ、モーションブラー','Color grading, bloom, anamorphic streak flares, chromatic aberration, vignette, film grain, volumetric fog and motion blur'),
  '批量出气氛图、每个镜头各一段视频，或者渲染整片':('ムード画像のまとめ書き出し、ショットごとの動画、または全編のレンダリング','Batch mood stills, one video per shot, or render the whole film'),
 })
+D.update({
+ '调色预设、泛光、宽银幕拉丝眩光、色散、暗角、会跳动的胶片颗粒、体积雾和动态模糊，还能一键变成像素画。':
+  ('カラーグレーディングのプリセット、ブルーム、アナモルフィックのストリークフレア、色収差、ビネット、動くフィルムグレイン、ボリュームフォグ、モーションブラー。ワンクリックでドット絵にもできます。',
+   'Color grading presets, bloom, anamorphic streak flares, chromatic aberration, vignette, moving film grain, volumetric fog and motion blur, plus a one-click pixel-art mode.'),
+ '像素化':('ドット絵化','Pixelate'),
+ '「画面」里新增像素化：整个画面切成像素块，长边格数自己定（320 像素风、160 复古、64 超粗）':
+  ('「画面」にドット絵化を追加：画面全体をドットに分割。長辺のマス数は自由（320 でドット絵風、160 でレトロ、64 で極太）',
+   'New Pixelate option under Look: the whole frame becomes pixel blocks, with the long-edge cell count up to you (320 pixel-art, 160 retro, 64 extra chunky)'),
+ '可以同时压色阶，越少越像老游戏机；按显示亮度压，暗部不会糊成一片黑':
+  ('色数も同時に減らせます。少ないほどレトロゲーム機っぽく。表示上の明るさで減らすので、暗部が真っ黒につぶれません',
+   'Optionally reduce color levels too; fewer looks more like an old console. Levels are spread by displayed brightness, so shadows don’t crush to black'),
+ '排在后期最后一步，胶片颗粒也会跟着变成像素块':
+  ('ポストエフェクトの最後に入るので、フィルムグレインもドットになります','It runs last in the post chain, so film grain turns into pixel blocks too'),
+})
