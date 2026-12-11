@@ -364,3 +364,9 @@ D.update({
  '排在后期最后一步，胶片颗粒也会跟着变成像素块':
   ('ポストエフェクトの最後に入るので、フィルムグレインもドットになります','It runs last in the post chain, so film grain turns into pixel blocks too'),
 })
+D.update({
+ '像素画质感':('ドット絵の質感','Pixel-art texture'),
+ '像素化加了网点抖动：色阶之间用棋盘格点阵过渡，跟像素画一样有颗粒感':('ドット絵化にディザリングを追加：色の段階の間を市松模様のドットでつなぐので、ドット絵らしいザラッとした質感に','Pixelate now dithers: color levels blend through a checkerboard dot pattern for that real pixel-art texture'),
+ '新增「鲜艳度」，像素化前稍微提饱和，色块更鲜明':('「鮮やかさ」を追加。ドット絵化の前に少し彩度を上げて、色のブロックをくっきりと','New Vibrance slider: a small saturation boost before pixelating makes the color blocks pop'),
+ '修好胶片颗粒：之前颗粒图被清空，等于没加，现在真的有颗粒了':('フィルムグレインを修正：以前はグレイン画像が空になっていて効いていませんでしたが、ちゃんと出るようになりました','Fixed film grain: the grain image used to get wiped, so it did nothing; now it really shows'),
+})

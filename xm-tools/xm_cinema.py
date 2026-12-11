@@ -13,7 +13,7 @@
 bl_info = {
     "name": "XM_Cinema",
     "author": "XM",
-    "version": (0, 2, 0),
+    "version": (0, 2, 1),
     "blender": (4, 2, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Cinema",
     "description": "电影感气氛图 / 小短片：镜头表 + 一键运镜、自由灯光 + 灯组批量管理、体积雾、调色 / 颗粒 / 眩光 / 色散 / 暗角 / 像素化、批量渲染",
@@ -761,11 +761,11 @@ def _grain_image(scene, p):
     px = np.empty((h, w, 4), np.float32)
     px[..., 0] = px[..., 1] = px[..., 2] = g
     px[..., 3] = 1.0
-    img.pixels.foreach_set(px.ravel())
-    try:
+    try:   # 先设色彩空间：生成的图改色彩空间会把像素清空
         img.colorspace_settings.name = 'Non-Color'
     except Exception:
         pass
+    img.pixels.foreach_set(px.ravel())
     img.pack()
     img["xmc_key"] = key
     return img
@@ -845,31 +845,79 @@ def _grade(p, ng, src, x):
     return hs.outputs['Image']
 
 
+def _bayer_image(scene, cell):
+    """和画面一样大的 4×4 拜耳点阵图，每个点阵格子正好等于一个像素块。"""
+    import numpy as np
+    r = scene.render
+    w = max(16, int(r.resolution_x * r.resolution_percentage / 100))
+    h = max(16, int(r.resolution_y * r.resolution_percentage / 100))
+    key = "%dx%d/%d" % (w, h, cell)
+    img = bpy.data.images.get("XMC_Dither")
+    if img and img.get("xmc_key") == key:
+        return img
+    if img:
+        bpy.data.images.remove(img)
+    # 存成 0～1（打包成图片会丢掉负数），用「线性光」混合时再变回 -1～1
+    B = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]], np.float32) / 16 + 1 / 32
+    ys = (np.arange(h) // cell) % 4
+    xs = (np.arange(w) // cell) % 4
+    d = B[ys[:, None], xs[None, :]]
+    img = bpy.data.images.new("XMC_Dither", w, h, float_buffer=True, alpha=False)
+    px = np.empty((h, w, 4), np.float32)
+    px[..., 0] = px[..., 1] = px[..., 2] = d
+    px[..., 3] = 1.0
+    try:   # 先设色彩空间：生成的图改色彩空间会把像素清空
+        img.colorspace_settings.name = 'Non-Color'
+    except Exception:
+        pass
+    img.pixels.foreach_set(px.ravel())
+    img.pack()
+    img["xmc_key"] = key
+    return img
+
+
 def _pixelate(p, ng, src, x):
-    """像素化：先压色阶（色块更干净），再把画面切成方块。"""
+    """像素化：转到显示亮度 → 切成像素块 → 叠点阵抖动 → 压色阶 → 转回线性。
+    抖动让两个色阶之间用棋盘格点过渡，这就是像素画的颗粒质感。"""
     N, L = ng.nodes, ng.links.new
-    if p.pixel_steps > 0:
-        # 合成器里是线性颜色，直接压色阶暗部会糊成一片黑；先转成接近显示的亮度再压，压完转回来
-        def gam(name, g, loc, s_in):
-            n = _new(N, name, loc, 'CompositorNodeGamma', 'ShaderNodeGamma')
-            set_in(n, 'Gamma', g)
-            L(s_in, n.inputs[0])
-            return n.outputs[0]
-        a = gam("XMC_PxGamA", 1 / 2.2, (x - 150, 0), src)
-        po = _new(N, "XMC_Posterize", (x, 0), 'CompositorNodePosterize')
-        if not set_in(po, 'Steps', float(p.pixel_steps)):
-            po.inputs[1].default_value = p.pixel_steps
-        L(a, po.inputs['Image'])
-        src = gam("XMC_PxGamB", 2.2, (x + 100, 0), po.outputs['Image'])
-    px = _new(N, "XMC_Pixelate", (x + 200, 0), 'CompositorNodePixelate')
-    size = max(2, int(round(long_px(bpy.context.scene) / max(16, p.pixel_res))))
+    scene = bpy.context.scene
+    size = max(2, int(round(long_px(scene) / max(16, p.pixel_res))))
+
+    def gam(name, g, loc, s_in):
+        n = _new(N, name, loc, 'CompositorNodeGamma', 'ShaderNodeGamma')
+        set_in(n, 'Gamma', g)
+        L(s_in, n.inputs[0])
+        return n.outputs[0]
+    cur = gam("XMC_PxGamA", 1 / 2.2, (x - 150, 0), src)
+    if p.pixel_pop > 0:
+        hs = _new(N, "XMC_PxPop", (x - 100, 120), 'CompositorNodeHueSat')
+        set_in(hs, 'Saturation', 1 + 0.35 * p.pixel_pop)
+        set_in(hs, 'Value', 1 + 0.05 * p.pixel_pop)
+        L(cur, hs.inputs['Image'])
+        cur = hs.outputs['Image']
+    px = _new(N, "XMC_Pixelate", (x, 0), 'CompositorNodePixelate')
     if not set_in(px, 'Size', size):
         try:
             px.pixel_size = size
         except Exception:
             pass
-    L(src, px.inputs[0])
-    return px.outputs[0]
+    L(cur, px.inputs[0])
+    cur = px.outputs[0]
+    if p.pixel_steps > 0:
+        if p.pixel_dither > 0:
+            im = _new(N, "XMC_DitherImg", (x, -300), 'CompositorNodeImage')
+            im.image = _bayer_image(scene, size)
+            _, fac, a, b, out = _mix(N, 'LINEAR_LIGHT', "XMC_DitherAdd", (x + 150, 0))
+            fac.default_value = 0.5 * p.pixel_dither / max(1, p.pixel_steps - 1)
+            L(cur, a)
+            L(im.outputs['Image'], b)
+            cur = out
+        po = _new(N, "XMC_Posterize", (x + 300, 0), 'CompositorNodePosterize')
+        if not set_in(po, 'Steps', float(p.pixel_steps)):
+            po.inputs[1].default_value = p.pixel_steps
+        L(cur, po.inputs['Image'])
+        cur = po.outputs['Image']
+    return gam("XMC_PxGamB", 2.2, (x + 450, 0), cur)
 
 
 def remove_post(ng):
@@ -1069,8 +1117,12 @@ class XMC_Props(PropertyGroup):
                            description="整个画面变成像素画，色块大小按长边格数算，换分辨率也一样")
     pixel_res: IntProperty(name="长边格数", default=240, min=16, max=1920, update=post_update,
                            description="画面长边切成多少格。越少像素块越大（320 像素风，160 很复古，64 超粗）")
-    pixel_steps: IntProperty(name="色阶", default=8, min=0, max=64, update=post_update,
+    pixel_steps: IntProperty(name="色阶", default=6, min=0, max=64, update=post_update,
                              description="每个颜色通道留几级。越少越像老游戏机；0 = 不压色")
+    pixel_dither: FloatProperty(name="网点抖动", default=0.8, min=0, max=1.5, update=post_update,
+                                description="色阶之间用棋盘格点阵过渡，像素画的质感主要靠它")
+    pixel_pop: FloatProperty(name="鲜艳度", default=0.5, min=0, max=1, update=post_update,
+                             description="像素化前稍微提一点饱和，色块更鲜明")
 
     aspect: EnumProperty(name="画幅", items=[a[:3] for a in ASPECTS], default='239', update=render_update)
     res: IntProperty(name="长边像素", default=1920, min=256, max=8192, update=render_update)
@@ -1729,6 +1781,9 @@ class XMC_PT_post(_Base, Panel):
             r = b.row(align=True)
             r.prop(p, "pixel_res")
             r.prop(p, "pixel_steps")
+            r = b.row(align=True)
+            r.prop(p, "pixel_dither", slider=True)
+            r.prop(p, "pixel_pop", slider=True)
         lay.label(text="后期效果要在「渲染」视图或渲染图里才看得到", icon=ic('INFO'))
 
 
