@@ -13,7 +13,7 @@
 bl_info = {
     "name": "XM_Cinema",
     "author": "XM",
-    "version": (0, 3, 0),
+    "version": (0, 3, 1),
     "blender": (4, 2, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Cinema",
     "description": "电影感气氛图 / 小短片：镜头表 + 一键运镜、自由灯光 + 灯组批量管理、室外天空 / 时间 / 天气 / 地面 / 云影、体积雾和远景雾、调色 / 颗粒 / 眩光 / 色散 / 暗角 / 像素化、批量渲染",
@@ -631,6 +631,7 @@ WEATHERS = [
     ('GOLDEN', "黄金时刻", "日落前，暖金色的低角度阳光"),
     ('BLUE', "蓝调时刻", "太阳刚落山，天是深蓝色"),
     ('NIGHT', "月夜", "月光加星空，适合配霓虹和路灯"),
+    ('BACKLIT', "逆光街头", "太阳转到人物背后、对着镜头：头发和肩膀一圈暖色轮廓光，背景被光雾吃掉，正面冷色补光"),
 ]
 # 时间, 阴天程度, 远景雾, 体积雾, 云影, 调色
 WEATHER_SET = {
@@ -641,6 +642,7 @@ WEATHER_SET = {
     'GOLDEN':   (17.6, 0.0, 0.3, 0.12, 0.3, 'WARM'),
     'BLUE':     (18.9, 0.0, 0.35, 0.2, 0.0, 'COLD'),
     'NIGHT':    (23.0, 0.0, 0.3, 0.25, 0.0, 'COLD'),
+    'BACKLIT':  (16.9, 0.0, 0.45, 0.2, 0.0, 'WARM'),
 }
 
 GROUNDS = [('NONE', "不要地面", ""), ('DIRT', "土地", ""), ('GRASS', "草地", ""),
@@ -679,8 +681,8 @@ def sun_look(p):
     oc = p.overcast
     if oc > 0:                                               # 阴天：颜色往中性灰白靠
         col = tuple(c + (0.9 - c) * oc * 0.8 for c in col)
-    energy = (0.9 + 2.3 * smooth(elev / 30)) * smooth((elev + 1) / 7) * (1 - 0.85 * oc)
-    sky = 0.18 * day * (0.45 + 0.55 * smooth(elev / 30)) * (1 - 0.4 * oc)
+    energy = (0.9 + 2.3 * smooth(elev / 30)) * smooth((elev + 1) / 7) * (1 - 0.85 * oc) * p.sun_power
+    sky = 0.18 * day * (0.45 + 0.55 * smooth(elev / 30)) * (1 - 0.4 * oc) * p.sky_power
     # 远景雾颜色：白天蓝白、低太阳偏暖、夜里深蓝
     warm = 1 - smooth(elev / 25)
     haze = tuple((0.55 + 0.35 * warm * r) * (0.25 + 0.75 * day) for r in (1.0, 0.75, 0.55))
@@ -831,6 +833,15 @@ def apply_outdoor(scene, nt, out):
         bpy.context.view_layer.use_pass_z = True
     except Exception:
         pass
+    # 对着太阳看时，空气被阳光照透，雾是暖的、亮的
+    cam = scene.camera
+    if cam is not None:
+        f = cam.matrix_world.to_quaternion() @ Vector((0, 0, -1))
+        dh, fh = Vector((d.x, d.y, 0)), Vector((f.x, f.y, 0))
+        if dh.length > 1e-4 and fh.length > 1e-4:
+            toward = max(0.0, dh.normalized().dot(fh.normalized())) ** 2 * smooth((elev + 2) / 6)
+            glow = tuple(c * (0.9 + 0.5 * p.sun_power / 2) for c in col)
+            haze = tuple(h + (g - h) * toward * 0.75 for h, g in zip(haze, glow))
     p["_haze"] = list(haze)
 
 
@@ -993,6 +1004,7 @@ class XMC_OT_weather(Operator):
         try:
             p.env_mode = 'OUTDOOR'
             p.time_of_day, p.overcast, p.haze, p.fog, p.clouds = t, oc, hz, fog, cl
+            p.sun_power = p.sky_power = 1.0
             p.stars = p.weather == 'NIGHT'
             p.grade = grade
             p.fog_color = (0.75, 0.8, 0.9) if p.weather != 'GOLDEN' else (1.0, 0.8, 0.6)
@@ -1000,8 +1012,70 @@ class XMC_OT_weather(Operator):
                 p.ground = 'ASPHALT' if p.weather == 'NIGHT' else 'DIRT'
         finally:
             _BUSY[0] = False
+        if p.weather == 'BACKLIT':
+            _BUSY[0] = True
+            try:
+                aim_sun(context, 'BACK')
+                p.sun_power, p.sky_power = 2.6, 0.55
+                p.bloom, p.bloom_threshold = 0.6, 0.8
+                p.saturation, p.grain, p.vignette = 1.0, 0.25, 0.3
+                p.grade_amount = 0.6
+                if p.shots:
+                    p.shots[p.shot_index].fstop = 2.0
+            finally:
+                _BUSY[0] = False
+            rebuild(context.scene)
+            _backlit_fill(context)
         apply_world(context.scene)
         apply_post(context.scene)
+        return {'FINISHED'}
+
+
+def _view_forward(context):
+    """当前镜头朝哪看（水平方向）。没有摄像机就用 3D 视图。"""
+    cam = context.scene.camera
+    if cam:
+        f = cam.matrix_world.to_quaternion() @ Vector((0, 0, -1))
+    else:
+        rv3d = getattr(context, "region_data", None)
+        f = (rv3d.view_rotation @ Vector((0, 0, -1))) if rv3d else Vector((0, 1, 0))
+    f.z = 0
+    return f.normalized() if f.length > 1e-4 else Vector((0, 1, 0))
+
+
+def aim_sun(context, mode):
+    """按镜头方向转太阳：BACK 逆光（太阳在主体背后、对着镜头），SIDE 侧光，FRONT 顺光。"""
+    p = P(context)
+    f = _view_forward(context)
+    target = math.degrees(math.atan2(f.x, f.y))           # 朝太阳的方位 = 镜头前方
+    target += {'BACK': 8, 'SIDE': 80, 'FRONT': 160}[mode]  # 稍微偏一点，避免太正、太平
+    p.sun_heading = (target - (p.time_of_day - 12) * 13) % 360
+
+
+def _backlit_fill(context):
+    """逆光时正面会太黑：在镜头这一侧加一盏冷色大面积补光（只加一次）。"""
+    g = _outdoor_group()
+    for o in group_lights(g):
+        if o.get("xmc_kind") == "BACKLIT_FILL":
+            return
+    ob = add_light(context, 'FILL', g, 0.3, (0.62, 0.74, 1.0))
+    ob["xmc_kind"] = "BACKLIT_FILL"
+
+
+class XMC_OT_sun_aim(Operator):
+    bl_idname = "xmc.sun_aim"
+    bl_label = "转太阳"
+    bl_options = {'REGISTER', 'UNDO'}
+    mode: StringProperty()
+
+    @classmethod
+    def description(cls, context, props):
+        return {'BACK': "逆光：太阳转到主体背后、对着镜头，出轮廓光和光雾",
+                'SIDE': "侧光：太阳从侧面打，明暗对比最强",
+                'FRONT': "顺光：太阳在镜头这一侧，主体被照亮、影子往后倒"}.get(props.mode, "")
+
+    def execute(self, context):
+        aim_sun(context, self.mode)
         return {'FINISHED'}
 
 
@@ -1566,6 +1640,9 @@ class XMC_Props(PropertyGroup):
                                description="几点钟。6 点日出、12 点最高、18 点日落")
     sun_heading: FloatProperty(name="太阳方位", default=200.0, min=0.0, max=360.0, update=outdoor_update,
                                description="中午时太阳在哪个方向（0 = +Y，90 = +X）")
+    sun_power: FloatProperty(name="太阳强度", default=1.0, min=0, max=5, update=outdoor_update)
+    sky_power: FloatProperty(name="天光强度", default=1.0, min=0, max=5, update=outdoor_update,
+                             description="天空给的环境光。调低阴影更黑、对比更强")
     overcast: FloatProperty(name="阴天", default=0.0, min=0, max=1, update=outdoor_update,
                             description="越大太阳越软越暗、天越灰")
     haze: FloatProperty(name="远景雾", default=0.4, min=0, max=1, update=outdoor_update,
@@ -2223,7 +2300,14 @@ class XMC_PT_atmos(_Base, Panel):
             h = int(p.time_of_day) % 24
             b.prop(p, "time_of_day", text="时间 %02d:%02d  太阳 %+d°" % (h, int((p.time_of_day % 1) * 60), round(elev)),
                    slider=True)
+            r = b.row(align=True)
+            r.operator("xmc.sun_aim", text="逆光", icon=ic('LIGHT_SUN')).mode = 'BACK'
+            r.operator("xmc.sun_aim", text="侧光").mode = 'SIDE'
+            r.operator("xmc.sun_aim", text="顺光").mode = 'FRONT'
             b.prop(p, "sun_heading", slider=True)
+            r = b.row(align=True)
+            r.prop(p, "sun_power")
+            r.prop(p, "sky_power")
             r = b.row(align=True)
             r.prop(p, "overcast", slider=True)
             r.prop(p, "haze", slider=True)
@@ -2338,7 +2422,7 @@ classes = (XMC_Shot, XMC_Props,
            XMC_OT_shot_add, XMC_OT_shot_capture, XMC_OT_shot_to_view, XMC_OT_shot_remove,
            XMC_OT_shot_move, XMC_OT_shot_view, XMC_OT_play,
            XMC_OT_light_add, XMC_OT_mood, XMC_OT_group_new, XMC_OT_group_op, XMC_OT_light_op,
-           XMC_OT_render, XMC_OT_refresh, XMC_OT_weather,
+           XMC_OT_render, XMC_OT_refresh, XMC_OT_weather, XMC_OT_sun_aim,
            XMC_UL_shots, XMC_PT_main, XMC_PT_shots, XMC_PT_lights, XMC_PT_atmos, XMC_PT_post,
            XMC_PT_output)
 

@@ -389,3 +389,10 @@ D.update({
  '远景雾（大气透视）、会飘的云影、一键地面：土地、草地、湿柏油路（带水洼反光）、沙地、水泥地':('空気遠近、流れる雲の影、ワンクリックの地面：土、草地、濡れたアスファルト（水たまりの反射つき）、砂地、コンクリート','Aerial haze, drifting cloud shadows and one-click ground: dirt, grass, wet asphalt (with reflective puddles), sand, concrete'),
  '室外的雾改成包住场景的体积盒子，太阳穿过去就有光柱':('屋外の霧はシーンを包むボリュームボックスに。太陽が差し込むと光の筋が出ます','Outdoor fog is now a volume box around the scene, so sunlight cuts through it in visible shafts'),
 })
+D.update({
+ '逆光':('逆光','Backlight'),
+ '环境面板加「逆光 / 侧光 / 顺光」按钮：按当前镜头自动把太阳转到对的方向':('環境パネルに「逆光／サイド光／順光」ボタンを追加。今のカメラに合わせて太陽の向きを自動で回します','Environment panel gets Backlight / Side / Front buttons that swing the sun into place for the current camera'),
+ '新天气「逆光街头」：太阳在人物背后对着镜头，轮廓光、背景光雾、正面冷色补光、浅景深一套配好':('新しい天気「逆光の街角」：太陽が人物の後ろからカメラに向かい、リムライト・背景の光のもや・正面の寒色フィル・浅い被写界深度をまとめて設定','New Backlit Street weather: the sun sits behind the subject facing the camera, with rim light, glowing background haze, a cool front fill and shallow depth of field all set up'),
+ '新增「太阳强度」「天光强度」：天光调低，阴影更黑、对比更强':('「太陽の強さ」「空の光の強さ」を追加。空の光を下げると影が締まり、コントラストが上がります','New Sun Strength and Sky Light sliders: lower the sky light for deeper shadows and more contrast'),
+ '对着太阳拍时，远景雾自动变暖变亮':('太陽に向かって撮ると、遠景のもやが自動で暖かく明るくなります','Shooting toward the sun now makes the distant haze warmer and brighter automatically'),
+})
