@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fujisan</title>
+<meta name="description" content="隔着河口湖看富士山的字符动画，四季可以切换，配现场合成的自然环境音乐。">
+<style>
+html,body{margin:0;height:100%;background:#050608;overflow:hidden}
+canvas{position:fixed;left:0;top:0;display:block}
+#scene{width:100vw;height:100vh;height:100dvh}
+#info{position:fixed;left:12px;top:10px;font:13px/1.4 Menlo,Consolas,monospace;color:#ddd;background:#000;padding:4px 8px}
+:root{--tint:#a9c4e6}
+@property --tint{syntax:'<color>';inherits:true;initial-value:#a9c4e6}
+:root{transition:--tint 2.4s ease-in-out}
+button{background:none;border:0;padding:0;color:#fff;cursor:pointer;min-width:44px;min-height:44px}
+button:focus-visible,input:focus-visible{outline:1px solid var(--tint);outline-offset:-2px}
+.ui{position:fixed;z-index:2;display:flex;align-items:center;transition:opacity .8s}
+#ssn{right:max(14px,env(safe-area-inset-right,0px));top:max(12px,env(safe-area-inset-top,0px))}
+#ssn button{opacity:.5;font:500 18px "Hiragino Mincho ProN","Yu Mincho","Songti SC","Noto Serif CJK SC",serif;text-shadow:0 0 8px #050608,0 0 4px #050608;transition:opacity .4s}
+#ssn button:hover{opacity:.9}#ssn button[aria-pressed=true]{opacity:1;color:var(--tint)}
+#bar{right:max(14px,env(safe-area-inset-right,0px));bottom:max(12px,env(safe-area-inset-bottom,0px));filter:drop-shadow(0 0 5px #050608)}
+#bar svg{display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#snd:not([aria-pressed=true]) .on,#snd[aria-pressed=true] .off{display:none}
+#vol{appearance:none;-webkit-appearance:none;width:110px;height:44px;margin:0 6px 0 0;background:none;cursor:pointer}
+#vol::-webkit-slider-runnable-track{height:2px;background:linear-gradient(to right,var(--tint) var(--v),rgba(255,255,255,.3) var(--v))}
+#vol::-moz-range-track{height:2px;background:linear-gradient(to right,var(--tint) var(--v),rgba(255,255,255,.3) var(--v))}
+#vol::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-5px;border-radius:50%;background:#fff}
+#vol::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:#fff}
+#hint{position:fixed;left:50%;width:max-content;max-width:92vw;transform:translateX(-50%);padding:14px 40px;background:radial-gradient(closest-side,rgba(5,6,8,.92) 35%,transparent);bottom:max(9vh,64px);margin:0;text-align:center;color:#fff;font:500 16px "Hiragino Mincho ProN","Yu Mincho","Songti SC","Noto Serif CJK SC",serif;letter-spacing:.14em;text-shadow:0 0 10px #050608,0 0 5px #050608,0 0 3px #050608;pointer-events:none;transition:opacity 1.2s}
+.playing #hint{opacity:0}
+.idle .ui{opacity:0}.idle{cursor:none}
+</style>
+</head>
+<body>
+<canvas id="scene" role="img" aria-label="隔着河口湖看富士山的字符动画"></canvas>
+<div id="info" hidden></div>
+<div id="ssn" class="ui" role="group" aria-label="季节"><button type="button" data-s="spring">春</button><button type="button" data-s="summer">夏</button><button type="button" data-s="autumn">秋</button><button type="button" data-s="winter">冬</button></div>
+<p id="hint">点一下画面，开始播放声音</p>
+<div id="bar" class="ui">
+<input id="vol" type="range" min="0" max="100" value="70" aria-label="音量">
+<button id="snd" type="button" aria-label="声音" aria-pressed="false" title="声音（空格）"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+<button id="fs" type="button" aria-label="全屏" title="全屏（F）"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9V5h4M15 5h4v4M19 15v4h-4M9 19H5v-4"/></svg></button>
+</div>
+
+<script>
+{
+/* ───────── 声音：全部现场合成，没有音频素材 ─────────
+   底层 水声 + 风声；中层 缓慢的和声；上层 稀疏的拨弦 / 铃音；点缀 当季的鸟虫和远处的钟 */
+const SOUND = {
+  // scale 音阶(MIDI)，chords 和声，water/wind 底噪音量，pluck 拨弦音色，gap 乐句间隔(秒)，life 当季的声音
+  spring: { scale: [62, 64, 67, 69, 71, 74, 76, 79], chords: [[43, 50, 57, 59, 66], [40, 47, 55, 62, 66], [48, 55, 59, 64, 67], [45, 52, 57, 62, 64]], water: .55, wind: .16, pluck: 'koto', gap: [3, 7], life: 'warbler', cut: 1100 },
+  summer: { scale: [57, 60, 62, 64, 67, 69, 72, 74], chords: [[41, 48, 57, 60, 64], [45, 52, 55, 60, 67], [38, 45, 53, 60, 64], [43, 50, 57, 60, 62]], water: .70, wind: .10, pluck: 'koto', gap: [5, 10], life: 'cricket', cut: 850 },
+  autumn: { scale: [57, 59, 60, 64, 65, 69, 71, 72], chords: [[45, 52, 57, 59, 64], [41, 48, 57, 60, 64], [38, 45, 53, 57, 64], [40, 47, 52, 57, 59]], water: .45, wind: .26, pluck: 'koto', gap: [4, 9], life: 'bellcricket', cut: 800 },
+  winter: { scale: [62, 65, 67, 69, 72, 74, 77, 81], chords: [[38, 45, 53, 57, 64], [46, 53, 57, 62, 65], [41, 48, 55, 57, 64], [43, 50, 53, 58, 65]], water: .26, wind: .50, pluck: 'glass', gap: [6, 12], life: 'temple', cut: 650 },
+};
+class Ambience {
+  constructor(ctx, season) {
+    this.c = ctx; this.t = ctx.currentTime + .1; this.strings = {};
+    const c = ctx, G = (v, to) => { const g = c.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
+    const lim = c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 4; lim.attack.value = .01; lim.release.value = .4; lim.connect(c.destination);
+    this.out = G(0, lim);
+    // 大空间混响：自己生成的衰减噪声
+    const sr = c.sampleRate, ir = c.createBuffer(2, sr * 5, sr);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0;
+      for (let i = 0; i < d.length; i++) { const k = i / d.length; lp += (Math.random() * 2 - 1 - lp) * (.55 - .45 * k); d[i] = lp * Math.pow(1 - k, 3.2) * Math.min(1, i / (sr * .02)); } }
+    const rv = c.createConvolver(); rv.buffer = ir; this.wet = G(1, rv); rv.connect(G(.85, this.out));
+    this.dry = G(1, this.out);
+    // 12 秒的循环棕噪声，首尾交叉淡化
+    const n = sr * 12, x = sr * 2, nb = c.createBuffer(2, n, sr);
+    for (let ch = 0; ch < 2; ch++) { const raw = new Float32Array(n + x), d = nb.getChannelData(ch); let b = 0;
+      for (let i = 0; i < n + x; i++) { b = (b + .02 * (Math.random() * 2 - 1)) / 1.02; raw[i] = b * 3.5; }
+      for (let i = 0; i < n; i++) { const k = i < x ? i / x : 1; d[i] = raw[i] * Math.sqrt(k) + (i < x ? raw[n + i] * Math.sqrt(1 - k) : 0); } }
+    const noise = (rate, type, f, q) => { const s = c.createBufferSource(), b = c.createBiquadFilter(); s.buffer = nb; s.loop = true; s.playbackRate.value = rate; b.type = type; b.frequency.value = f; b.Q.value = q; s.connect(b); s.start(0, Math.random() * 10); return b; };
+    const lfo = (hz, depth, param) => { const o = c.createOscillator(); o.frequency.value = hz; o.connect(G(depth, param)); o.start(); };
+    const bed = c.createBiquadFilter(); bed.type = 'highpass'; bed.frequency.value = 110; bed.connect(G(.34, this.dry));
+    this.water = G(0, bed); this.wind = G(0, bed);
+    const lap = G(.5, this.water), deep = noise(1, 'lowpass', 420, .3); deep.connect(lap); lfo(.13, .22, lap.gain); lfo(.083, .16, lap.gain);       // 一阵一阵拍岸
+    const foam = G(.55, this.water), hi = noise(1.7, 'bandpass', 1500, .5); hi.connect(foam); lfo(.13, .34, foam.gain); lfo(.21, .16, foam.gain);
+    const gust = G(.7, this.wind), w = noise(1.2, 'bandpass', 420, 1.1); w.connect(gust); lfo(.047, 170, w.frequency); lfo(.071, .38, gust.gain);
+    this.padF = c.createBiquadFilter(); this.padF.type = 'lowpass'; this.padF.Q.value = .3; this.pad = G(1); this.padF.connect(this.pad); this.pad.connect(this.dry); this.pad.connect(G(.8, this.wet));
+    this.set(season, true);
+  }
+  set(name, now) {                          // 换季：底噪和音色慢慢过渡，下一句音乐开始用新的调式
+    const p = this.p = SOUND[name], t = this.c.currentTime, k = now ? .1 : 1.6;
+    for (const [g, v] of [[this.water.gain, p.water], [this.wind.gain, p.wind], [this.padF.frequency, p.cut]]) g.setTargetAtTime(v, t, k);
+    this.bar = 0; this.nPad = Math.max(this.t, t + .05); this.nPhrase = this.nPad + (now ? 4 : 3.5); this.nLife = this.nPad + (now ? 7 : 3); this.pos = 3;
+  }
+  volume(v, s = .6) { this.out.gain.setTargetAtTime(v, this.c.currentTime, s); }
+  advance(until) {                          // 把 until 之前该响的都排好
+    const R = (a, b) => a + Math.random() * (b - a);
+    while (this.nPad < until) { this.chord(this.p.chords[this.bar++ % 4], this.nPad); this.nPad += 13; }
+    while (this.nPhrase < until) { this.nPhrase = this.phrase(this.nPhrase) + R(...this.p.gap); }
+    while (this.nLife < until) this.nLife = this[this.p.life](this.nLife);
+    this.t = until;
+  }
+  hz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  chord(notes, t) {
+    const c = this.c;
+    notes.forEach((m, i) => [-5, 5].forEach(cents => {
+      const o = c.createOscillator(), g = c.createGain(), p = c.createStereoPanner(), v = i ? .022 : .030, a = t + i * .35;
+      o.type = i ? 'triangle' : 'sine'; o.frequency.value = this.hz(m); o.detune.value = cents + Math.random() * 3; p.pan.value = cents / 9;
+      g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(v, a + 5); g.gain.setValueAtTime(v, a + 8.5); g.gain.linearRampToValueAtTime(0, a + 16.5);
+      o.connect(g); g.connect(p); p.connect(this.padF); o.start(a); o.stop(a + 16.6);
+    }));
+  }
+  phrase(t) {
+    const S = this.p.scale, n = 3 + (Math.random() * 4 | 0);
+    for (let i = 0; i < n; i++) {
+      this.pos = Math.max(0, Math.min(S.length - 1, this.pos + [-2, -1, -1, 1, 1, 2][Math.random() * 6 | 0]));
+      const last = i === n - 1; if (last && Math.random() < .7) this.pos = [0, 3, 5][Math.random() * 3 | 0];
+      const v = (last ? .8 : .55 + Math.random() * .35);
+      this.p.pluck === 'glass' ? this.glass(S[this.pos], t, v) : this.koto(S[this.pos], t, v);
+      if (last && Math.random() < .35) { const m = S[Math.max(0, this.pos - 3)]; this.p.pluck === 'glass' ? this.glass(m, t + .06, v * .6) : this.koto(m, t + .07, v * .6); }
+      t += [.75, .75, 1.5, 1.5, 2.25][Math.random() * 5 | 0] * (1 + Math.random() * .06);
+    }
+    return t;
+  }
+  koto(m, t, v) {                           // 拨弦：Karplus-Strong 弦振动模型
+    const c = this.c, sr = c.sampleRate, N = Math.floor(sr / this.hz(m));
+    if (!this.strings[m]) {
+      const b = c.createBuffer(1, sr * 4, sr), d = b.getChannelData(0), y = new Float32Array(N); let lp = 0, mean = 0;
+      for (let i = 0; i < N; i++) { lp += (Math.random() * 2 - 1 - lp) * .42; y[i] = lp; mean += lp / N; }
+      for (let i = 0; i < N; i++) y[i] -= mean;
+      const damp = Math.pow(.001, 1 / (this.hz(m) * 4.2));
+      for (let i = 0, j = 0; i < d.length; i++) { const k = (j + 1) % N; d[i] = y[j]; y[j] = damp * (.5 * y[j] + .5 * y[k]); j = k; }
+      let pk = 0; for (const s of d) pk = Math.max(pk, Math.abs(s));
+      for (let i = 0; i < d.length; i++) d[i] *= Math.min(1, i / 60) * Math.min(1, (d.length - i) / 4000) / pk;
+      this.strings[m] = b;
+    }
+    const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(), f = c.createBiquadFilter();
+    s.buffer = this.strings[m]; s.playbackRate.value = this.hz(m) * (N + .5) / sr; f.type = 'lowpass'; f.frequency.value = 2600; g.gain.value = .34 * v; p.pan.value = Math.random() * .8 - .4;
+    s.connect(f); f.connect(g); g.connect(p); p.connect(this.dry); p.connect(this.wet); s.start(t);
+  }
+  ring(f, t, v, dec, to, att = .004) {      // 一个衰减的正弦分音
+    const o = this.c.createOscillator(), g = this.c.createGain(); o.frequency.value = f;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + att); g.gain.exponentialRampToValueAtTime(1e-4, t + dec); o.connect(g); to.connect ? g.connect(to) : 0; o.start(t); o.stop(t + dec + .05);
+  }
+  glass(m, t, v) { const f = this.hz(m); for (const [r, a, d] of [[1, .075, 4.5], [2.004, .022, 2.6], [3.01, .009, 1.4]]) { this.ring(f * r, t, a * v, d, this.dry, .012); this.ring(f * r, t, a * v, d, this.wet, .012); } }
+  whistle(pts, v) {                         // pts: [时间, 频率, 音量]
+    const c = this.c, o = c.createOscillator(), g = c.createGain(), p = c.createStereoPanner(); p.pan.value = this.side ??= .5;
+    o.frequency.setValueAtTime(pts[0][1], pts[0][0]); g.gain.setValueAtTime(0, pts[0][0]);
+    for (const [t, f, a] of pts) { o.frequency.linearRampToValueAtTime(f, t); g.gain.linearRampToValueAtTime(a * v, t); }
+    const e = pts[pts.length - 1][0]; o.connect(g); g.connect(p); p.connect(this.wet); const n = c.createGain(); n.gain.value = .35; p.connect(n); n.connect(this.dry); o.start(pts[0][0]); o.stop(e + .05);
+  }
+  warbler(t) {                              // 春：远处的黄莺「ホー、ホケキョ」
+    this.side = Math.random() * 1.4 - .7; const b = 1150 + Math.random() * 120, e = t + 1.15;
+    this.whistle([[t, b, 0], [t + .5, b, .5], [t + 1, b + 8, 1], [t + 1.08, b, 0]], .075);
+    this.whistle([[e, 1900, 0], [e + .05, 2300, 1], [e + .12, 1700, .5], [e + .16, 2900, .2], [e + .24, 3300, 1], [e + .33, 2500, .8], [e + .40, 2100, .9], [e + .56, 1800, 0]], .070);
+    return t + 13 + Math.random() * 14;
+  }
+  trill(t, f, rate, n, v, duty) {           // 虫鸣：一串短促脉冲，整体渐强渐弱
+    const c = this.c, o = c.createOscillator(), g = c.createGain(), p = c.createStereoPanner(); o.frequency.value = f; p.pan.value = Math.random() * 1.6 - .8; g.gain.setValueAtTime(0, t);
+    for (let i = 0; i < n; i++) { const a = t + i / rate, e = Math.sin(Math.PI * (i + .5) / n) * v; g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(e, a + duty * .4 / rate); g.gain.linearRampToValueAtTime(0, a + duty / rate); }
+    o.connect(g); g.connect(p); p.connect(this.dry); const w = c.createGain(); w.gain.value = .5; p.connect(w); w.connect(this.wet); o.start(t); o.stop(t + n / rate + .05);
+  }
+  cricket(t) {                              // 夏：草丛里的虫，偶尔远处一声暮蝉
+    this.trill(t, 3900 + Math.random() * 500, 26, 16 + Math.random() * 22 | 0, .016, .7);
+    if (Math.random() < .10) this.trill(t + .8, 3050, 9, 26, .020, .8);
+    return t + .9 + Math.random() * 1.8;
+  }
+  bellcricket(t) {                          // 秋：铃虫「リーン、リーン」
+    const f = 3700 + Math.random() * 350, n = 2 + (Math.random() * 3 | 0);
+    for (let i = 0; i < n; i++) this.trill(t + i * .95, f, 46, 38, .020, .95);
+    return t + n * .95 + 2.5 + Math.random() * 5;
+  }
+  temple(t) {                               // 冬：很远的寺钟
+    for (const [r, a, d] of [[1, .085, 13], [2.02, .036, 9], [2.74, .026, 7], [4.1, .010, 4], [5.3, .006, 2.5]]) { this.ring(98 * r, t, a, d, this.wet, .02); this.ring(98 * r * 1.004, t, a * .6, d, this.wet, .02); }
+    return t + 30 + Math.random() * 22;
+  }
+}
+
+/* ───────── 可调参数：之后想改什么，基本都在这里 ───────── */
+// 按月份自动换季；加 ?s=spring / summer / autumn / winter 可以指定
+let SEASON = (q => /^(spring|summer|autumn|winter)$/.test(q) ? q
+  : ['winter', 'spring', 'summer', 'autumn'][Math.floor((new Date().getMonth() + 1) % 12 / 3)])(new URLSearchParams(location.search).get('s'));
+const CFG = {
+  minCols: 150, minRows: 60, // 最低密度
+  cell: 7,                   // 理想字符宽度(px)，越小越密
+  ramp: ' .:-=+*#%@',        // 暗 → 亮
+  waterRamp: ' .-~=+*#%@',
+  shore: .67,                // 湖岸线在屏幕的高度
+  peak: .51,                 // 山高
+  crater: .055,              // 火口半宽
+  spread: .40,               // 山脚展开程度，越大越平缓
+  snowLine: .46,             // 雪线 (0 山脚 ~ 1 山顶)
+  snowJag: .62,              // 雪线参差程度
+  light: -1.0,               // 光的方位，负 = 左
+  ringGap: .19, ringSpeed: .022, ringBright: .50,
+  stars: .011, flakes: .0085, snowSpeed: 1,
+  wave: 1,                   // 水波幅度
+};
+const SEASONS = {
+  // snowLine 雪线，rock 裸岩亮度，forest/shoreTree/rockCol 颜色，fall 飘落物
+  spring: { snowLine: .50, snowJag: .62, rock: 1.1, forest: 'leaf', shoreTree: 'pink', treeUp: 1.9, fall: 'petal', flakes: .0048, floaters: .010 },
+  summer: { snowLine: 9, rock: 2.3, rockCol: 'clay', forest: 'green', shoreTree: 'green', treeUp: 1.5, fall: 'none', flakes: 0, stars: .016, milky: 1, trail: 1, fireflies: 46, ringBright: .34 },
+  autumn: { snowLine: .84, snowJag: .34, rock: 1.7, forest: 'rust', shoreTree: 'maple', treeUp: 1.8, fall: 'leaf', flakes: .0026, moon: 1, floaters: .006, ringBright: .40 },
+  winter: { rock: 1, forest: 'grey', shoreTree: 'grey', treeUp: 1.2, fall: 'snow' },
+};
+const BASE = { ...CFG }, SE = CFG;
+function setCfg(name) {                    // 切换参数到某个季节
+  for (const k in CFG) if (!(k in BASE)) delete CFG[k];
+  Object.assign(CFG, BASE, SEASONS[name]); SEASON = name;
+}
+// 颜色表：0 是默认灰白(带冷蓝阴影)，其余是季节点缀
+const COL = [null, [1, .70, .80], [1, .86, .91], [.62, .80, .60], [.78, .88, .66], [.92, .70, .60], [.95, .40, .24], [1, .62, .26], [.86, .58, .42], [1, .80, .48], [.80, 1, .42], [.66, .50, .42], [1, .95, .82]];
+const [GREY, PINK, PALE, GREEN, LEAF, CLAY, RED, ORANGE, RUST, WARM, GLOW, BARK, MOON] = COL.keys();
+const kindCol = (k, h) => k === 'pink' ? (h < .55 ? PINK : PALE) : k === 'maple' ? (h < .5 ? RED : h < .85 ? ORANGE : WARM)
+  : k === 'green' ? GREEN : k === 'leaf' ? LEAF : k === 'rust' ? (h < .22 ? RED : h < .5 ? ORANGE : RUST) : GREY;
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches ? .4 : 1;
+
+/* ───────── 噪声 ───────── */
+const fr = n => n - Math.floor(n);
+const h1 = n => fr(Math.sin(n * 127.1 + 11.7) * 43758.5453);
+const h2 = (a, b) => fr(Math.sin(a * 127.1 + b * 311.7) * 43758.5453);
+const ease = f => f * f * (3 - 2 * f);
+const n1 = x => { const i = Math.floor(x), f = ease(x - i); return h1(i) * (1 - f) + h1(i + 1) * f; };
+const n2 = (x, y) => {
+  const i = Math.floor(x), j = Math.floor(y), f = ease(x - i), g = ease(y - j);
+  return (h2(i, j) * (1 - f) + h2(i + 1, j) * f) * (1 - g) + (h2(i, j + 1) * (1 - f) + h2(i + 1, j + 1) * f) * g;
+};
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const step = (a, b, v) => ease(clamp((v - a) / (b - a), 0, 1));
+
+/* ───────── 字形 ───────── */
+const GLYPHS = [...new Set(CFG.ramp + CFG.waterRamp + "/\\',`ox")].join('');
+const gi = c => GLYPHS.indexOf(c);
+const RAMP = [...CFG.ramp].map(gi), WRAMP = [...CFG.waterRamp].map(gi);
+const SL = gi('/'), BS = gi('\\'), DOT = gi('.'), DASH = gi('-'), TICK = gi("'"), STAR = gi('*'), PLUS = gi('+'), COMMA = gi(','), GRAVE = gi('`'), TILDE = gi('~'), RO = gi('o'), EX = gi('x'), HASH = gi('#'), PCT = gi('%');
+
+const scene = document.getElementById('scene');
+const gl = scene.getContext('webgl', { alpha: false, antialias: false });
+const g2d = gl ? null : scene.getContext('2d');
+let W, H, dpr, cw, ch, cols, rows, shoreR, U, ox, oy;
+let K, floaters, flies, trail;
+let L, T, Z, LAND, RD, RS, DITH, buf, stars, flakes, atlas;
+
+function makeAtlas() {
+  atlas = document.createElement('canvas');
+  atlas.width = cw * GLYPHS.length; atlas.height = ch;
+  const a = atlas.getContext('2d');
+  a.fillStyle = '#000'; a.fillRect(0, 0, atlas.width, ch);
+  a.fillStyle = '#fff'; a.textAlign = 'center'; a.textBaseline = 'middle';
+  a.font = `bold ${ch}px Menlo,Consolas,"DejaVu Sans Mono",monospace`;
+  const sx = Math.min(1.1, cw / a.measureText('M').width * 1.04);
+  [...GLYPHS].forEach((c, i) => {
+    a.save(); a.beginPath(); a.rect(i * cw, 0, cw, ch); a.clip();
+    a.translate((i + .5) * cw, ch * .54); a.scale(sx, 1);
+    a.fillText(c, 0, 0); a.restore();
+  });
+}
+
+let uni, prog;
+function initGL() {
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
+  prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `
+    precision highp float;
+    uniform sampler2D cells, atlas; uniform vec2 grid, cell, off; uniform float H, N;
+    void main(){
+      vec2 p = vec2(gl_FragCoord.x, H - gl_FragCoord.y) + off;
+      vec2 c = floor(p / cell), f = p - c * cell;
+      vec4 d = texture2D(cells, (c + .5) / grid);
+      float g = floor(d.a * 255. + .5);
+      float m = texture2D(atlas, vec2((g * cell.x + f.x) / (N * cell.x), f.y / cell.y)).r;
+      gl_FragColor = vec4(d.rgb * m + d.rgb * d.rgb * d.rgb * .06 + vec3(5., 6., 8.) / 255., 1.);
+    }`));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.bindAttribLocation(prog, 0, 'p');
+  gl.vertexAttribPointer(gl.getAttribLocation(prog, 'p'), 2, gl.FLOAT, false, 0, 0);
+  uni = n => gl.getUniformLocation(prog, n);
+  for (let i = 0; i < 2; i++) {
+    gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+  }
+}
+
+/* ───────── 富士山：当成一个带沟壑的圆锥来打光 ───────── */
+// u 是绕山的方位角，所以沟壑天然从山顶放射下来
+const gully = (u, zf) => {
+  const w = u + (n1(zf * 7 + 3) - .5) * .05;
+  return n1(w * 6 + 40) * .45 + n1(w * 15 + 90) * .33 + n1(w * 34 + 7) * .22;
+};
+function ridgeTop(x) {
+  const a = Math.abs(x), r = CFG.crater;
+  if (a <= r) { const k = x / r; return CFG.peak - .007 * (1 - k * k) + .004 * k + (n1(x * 70 + 5) - .5) * .004; }
+  return CFG.peak * Math.exp(-(a - r) / CFG.spread) + (x > 0 ? .004 * Math.exp(-(a - r) / .05) : -.004 * Math.exp(-(a - r) / .05))
+       + (n1(x * 45) - .5) * .007;
+}
+function shade(x, z) {                    // → [亮度, 偏蓝]
+  const zf = z / CFG.peak;
+  const R = CFG.crater + CFG.spread * Math.log(Math.max(1, CFG.peak / z));
+  const u = Math.asin(clamp(x / R, -1, 1));
+  const e = .02, slope = (gully(u + e, zf) - gully(u - e, zf)) / (2 * e);
+  const az = u - clamp(slope * .36, -.9, .9);
+  const lit = clamp(Math.cos(az - CFG.light) * .98 + .10, 0, 1);
+  // 雪线：沿沟往下拖成一道道白纹
+  const tongue = n1(u * 13 + 60) * .5 + n1(u * 31 + 21) * .5;
+  const edge = CFG.snowLine + (tongue - .5) * CFG.snowJag + (n2(u * 20, zf * 16) - .5) * .06;
+  let snow = step(-.035, .05, zf - edge);
+  snow *= 1 - .75 * step(.60, .76, n1(u * 27 + 130)) * step(.92, .55, zf); // 露出来的岩脊
+  const sn = .34 + .66 * lit;
+  let rock = (.12 + .17 * lit) * SE.rock + (n2(x * 60, z * 60) - .5) * .07, k = SE.rockCol === 'clay' ? CLAY : GREY;
+  // 森林：成片的树冠 + 熔岩沟留下的空隙，林线参差
+  const line = .34 + (n1(u * 17 + 12) - .5) * .20 + (n1(x * 60) - .5) * .05, wood = step(.02, -.02, zf - line);
+  if (wood > 0) {
+    const patch = n2(x * 8 + 3, z * 26), crown = n2(x * 95, z * 62), gap = step(.62, .78, n1(u * 23 + 70)) * step(.08, .2, zf);
+    const f = .05 + (.10 + .34 * patch) * crown * (.55 + .75 * lit) * (1 - .6 * gap) * (SE.rock > 1.5 ? 1.15 : 1.25) + .05 * step(.12, 0, zf);
+    rock += (f - rock) * wood;
+    if (wood > .5) k = kindCol(SE.forest, n2(x * 30, z * 45) * .7 + h2(Math.round(x * 90), Math.round(z * 60)) * .3);
+  }
+  return [rock + (sn - rock) * snow, (1 - lit) * (.35 + .65 * snow), snow > .4 ? GREY : k];
+}
+// 山脚的丘陵与湖岸树线
+const hills = x => .020 + .045 * n1(x * 3.1 + 8) * step(.05, .75, Math.abs(x + .06)) + .010 * n1(x * 26) + .05 * step(.55, 1.15, Math.abs(x));
+const trees = x => SE.treeUp * .012 + SE.treeUp * .011 * n1(x * 70 + 4) + .010 * step(.2, .9, Math.abs(x));
+
+// 夏夜银河：一条斜着的密星带
+function milky(i) {
+  const x = ((i % cols + .5) * cw - ox - W / 2) / U, y = Math.floor(i / cols) * ch / U;
+  const d = (x - .42 + (y - .25) * .75) / .13 + (n2(x * 6, y * 6) - .5) * 1.2;
+  return .30 * Math.exp(-d * d) * (.3 + n2(x * 16 + 4, y * 16));
+}
+// 登山灯火、萤火虫、水面漂浮物
+function decorate() {
+  trail = []; flies = []; floaters = [];
+  if (SE.trail) {                                            // 吉田口登山道：之字形灯火
+    const seen = new Set();
+    for (let k = 0; k < 900; k++) {
+      const zf = .36 + .61 * k / 900, z = CFG.peak * zf, RR = CFG.crater + CFG.spread * Math.log(1 / zf);
+      const zig = Math.abs(fr(zf * 5.5) * 2 - 1) * 2 - 1, x = RR * Math.sin(.16 + zig * (.20 + .06 * n1(zf * 9)));
+      const c = Math.floor((x * U + W / 2 + ox) / cw), r = shoreR - 1 - Math.floor(z * U / ch), i = r * cols + c;
+      if (seen.has(i) || LAND[i] !== 1) continue; seen.add(i);
+      const hut = fr(zf * 5.5) < .05; if (!hut && h1(k) < .12) continue;
+      trail.push({ i, zf, hut, p: h1(k + .5) * 6.28 }); L[i] = hut ? .95 : .6; K[i] = WARM;
+    }
+  }
+  for (let k = 0; k < (SE.fireflies || 0); k++) flies.push({ x: h1(k + .15), y: .02 + .22 * h1(k + .35) ** 1.5, p: h1(k + .55) * 6.28, s: .6 + h1(k + .75) });
+  const wr = rows - shoreR;
+  for (let k = 0; k < (SE.floaters || 0) * wr * cols; k++) {
+    const y = h1(k + .31) ** .8, lane = n2(h1(k + .21) * 5, y * 9);
+    if (lane > .42) floaters.push({ x: h1(k + .21) * cols, y: shoreR + 1 + y * (wr - 2), k: kindCol(SE.shoreTree, h1(k + .41)), p: h1(k + .61) * 6.28, v: .3 + y });
+  }
+}
+
+/* 换季时用的噪声场 */
+let HA, FA;
+function prepMix() {
+  const n = cols * rows;
+  HA = new Float32Array(n); FA = new Float32Array(n);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const i = r * cols + c, x = ((c + .5) * cw - ox - W / 2) / U, z = (shoreR - r - .5) * ch / U;
+    HA[i] = h2(c + 31, r + 7); FA[i] = n2(x * 2.2 + 70, z * 2.6 + 20) * 12.6;
+  }
+}
+function build() {
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  const vw = innerWidth, vh = innerHeight;
+  W = scene.width = Math.max(1, Math.round(vw * dpr)); H = scene.height = Math.max(1, Math.round(vh * dpr));
+  cw = Math.max(2, Math.floor(Math.min(W / CFG.minCols, H / CFG.minRows * .58, CFG.cell * dpr)));
+  ch = Math.max(3, Math.min(Math.round(cw / .58), Math.floor(H / CFG.minRows)));
+  cols = Math.ceil(W / cw); rows = Math.ceil(H / ch);
+  ox = Math.floor((cols * cw - W) / 2); oy = 0;
+  shoreR = Math.round(rows * CFG.shore);
+  U = Math.min(H, W / 1.35);
+  const n = cols * rows;
+  Z = new Float32Array(n);
+  RD = new Float32Array(n); RS = new Uint8Array(n); DITH = new Float32Array(n); buf = new Uint8Array(n * 4); bufA = new Uint8Array(n * 4);
+  const me = SEASON; scenes = {}; baking = null; next = null; wish = null; mix = 0;
+  now_ = finish(me); use(now_); prepMix(); makeAtlas();
+  if (gl) {
+    gl.viewport(0, 0, W, H);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    gl.uniform1i(uni('cells'), 0); gl.uniform1i(uni('atlas'), 1);
+    gl.uniform2f(uni('grid'), cols, rows); gl.uniform2f(uni('cell'), cw, ch); gl.uniform2f(uni('off'), ox, oy);
+    gl.uniform1f(uni('H'), H); gl.uniform1f(uni('N'), GLYPHS.length);
+  }
+}
+// 生成一个季节的画面。分小块做，后台备好其他季节时不卡动画
+function* bake(name) {
+  const n = cols * rows, L = new Float32Array(n), T = new Float32Array(n), LAND = new Uint8Array(n), K = new Uint8Array(n);
+  let work = 0;
+  const ringY = CFG.peak * .80;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const i = r * cols + c, x = ((c + .5) * cw - ox - W / 2) / U, z = (shoreR - r - .5) * ch / U;
+    DITH[i] = (h2(c, r) - .5) * .07;
+    if (r >= shoreR) continue;
+    if (++work % 90 === 0) yield;
+    Z[i] = z;
+    // 用 2×3 子采样算覆盖率，山的轮廓更干净
+    let cov = 0, lum = 0, tint = 0, col = 0;
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 3; b++) {
+      const sx = x + (a - .5) * .5 * cw / U, sz = Math.max(.001, z + (b - 1) * .33 * ch / U);
+      if (sz < ridgeTop(sx)) { const s = shade(sx, sz); cov++; lum += s[0]; tint += s[1]; col = s[2]; }
+    }
+    if (cov) { L[i] = lum / 6; T[i] = tint / cov; LAND[i] = cov > 1 ? 1 : 0; if (cov < 2) L[i] = 0; K[i] = col; }
+    if (z < hills(x)) { L[i] = .13 + .16 * n2(x * 80, z * 130) * (x < 0 ? 1.15 : .85); T[i] = .5; LAND[i] = 2; K[i] = kindCol(SE.forest, n2(x * 40, z * 60)); }
+    if (z < trees(x)) {
+      const gay = SE.shoreTree === 'pink' || SE.shoreTree === 'maple', clump = n1(x * 34 + 2);
+      L[i] = gay ? .18 + .62 * clump * (.5 + .5 * h2(c, r + 9)) : .05 + .18 * h2(c, r + 9);
+      T[i] = .4; LAND[i] = 3; K[i] = kindCol(SE.shoreTree, n1(x * 50 + 9) * .6 + h2(r, c) * .4);
+    }
+    if (r === shoreR - 1) { K[i] = GREY; L[i] = (SEASON === 'winter' ? .42 : .30) + .22 * n1(x * 22); T[i] = .3; LAND[i] = 3; }
+    if (SE.moon && !LAND[i]) {
+      const mx = x + Math.min(.56, W / U / 2 - .13), my = z - .43, md = Math.hypot(mx, my) / .052;
+      if (md < 1) { L[i] = .98 - .34 * step(.45, .7, n2(mx * 48 + 5, my * 48 + 9)) - .12 * md * md; LAND[i] = 4; K[i] = MOON; }
+    }
+    // 光环：到山顶后方的距离 + 该用哪种斜线
+    const dy = z - ringY, d = Math.hypot(x, dy);
+    RD[i] = d;
+    const back = (x < 0) === (dy > 0);    // 切线方向：左上/右下用 /，右上/左下用 \
+    const on = back ? (c + r) % 2 === 0 : (c - r) % 2 === 0;
+    RS[i] = on ? (back ? SL : BS) + 1 : 0;
+  }
+  const keep = now_; use({ name, L, T, LAND, K, stars: [], flakes: [] });
+  for (let i = 0; i < shoreR * cols; i++) if (!LAND[i] && h1(i * 1.37 + 5) < CFG.stars + (SE.milky ? milky(i) : 0))
+    stars.push({ i, p: h1(i + .3) * 6.28, s: .5 + h1(i + .7) * 1.8, b: (SE.milky && h1(i * 1.37 + 5) > CFG.stars ? .20 : .35) + .65 * h1(i + .9) ** (SE.milky ? 5 : 2) });
+  decorate();
+  flakes = Array.from({ length: Math.round(n * CFG.flakes) }, (_, k) => {
+    const d = h1(k + .1);                 // 0 远 ~ 1 近
+    return { x: h1(k + .2) * cols, y: h1(k + .4) * rows, d, v: (.02 + .045 * d) * rows, p: h1(k + .6) * 6.28 };
+  });
+  const s = { name, L, T, LAND, K, stars, flakes, floaters, flies, trail };
+  if (keep) use(keep);
+  return s;
+}
+
+/* ───────── 季节渐变：春夏从湖面往上漫，秋冬从山顶往下落 ───────── */
+let scenes, now_, next, wish, mix, baking, bufA;
+function use(s) {
+  setCfg(s.name);
+  ({ L, T, LAND, K, stars, flakes, floaters, flies, trail } = s);
+}
+function bakeStep(name) {                  // 推进一小块；做完返回 true
+  if (!baking || baking.name !== name) baking = { name, g: bake(name) };
+  setCfg(name); const r = baking.g.next();
+  if (now_) setCfg(now_.name);
+  if (r.done) { scenes[name] = r.value; baking = null; }
+  return r.done;
+}
+function finish(name) { while (!scenes[name] && !bakeStep(name)); return scenes[name]; }
+function toSeason(name) {
+  if (!SEASONS[name]) return;
+  if (next) { wish = name; return; }
+  if (name !== now_.name) { next = finish(name); mix = 0; }
+}
+const FRONT = { spring: [255, 190, 212], summer: [205, 255, 140], autumn: [255, 150, 80], winter: [255, 255, 255] };
+function blend() {                          // bufA 旧季节，buf 新季节
+  const up = next.name === 'spring' || next.name === 'summer', m = ease(mix) * 1.30, C = FRONT[next.name];
+  for (let i = 0, n = cols * rows; i < n; i++) {
+    const y = ((i / cols) | 0) / rows, k = (m - (.55 * (up ? 1 - y : y) + .38 * FA[i] / 12.6 + .07 * HA[i])) / .30, o = i * 4;
+    if (k >= 1) continue;
+    if (k <= 0) { buf[o] = bufA[o]; buf[o + 1] = bufA[o + 1]; buf[o + 2] = bufA[o + 2]; buf[o + 3] = bufA[o + 3]; continue; }
+    const g = k < HA[i] ? bufA[o + 3] : buf[o + 3];
+    for (let j = 0; j < 3; j++) buf[o + j] = bufA[o + j] * (1 - k) + buf[o + j] * k;
+    buf[o + 3] = g;
+    if (HA[i] < .045 * Math.sin(Math.PI * k)) {     // 交界处零星飘起新季节的颜色
+      const v = .5 + .5 * Math.sin(Math.PI * k); buf[o] = C[0] * v; buf[o + 1] = C[1] * v; buf[o + 2] = C[2] * v; buf[o + 3] = [TICK, DOT, GRAVE, STAR][i & 3];
+    }
+  }
+}
+
+/* ───────── 每帧 ───────── */
+function cell(i, g, l, t, k) {
+  const v = 70 + 185 * (l > 1 ? 1 : l), o = i * 4;
+  if (k) { const C = COL[k]; buf[o] = v * C[0]; buf[o + 1] = v * C[1]; buf[o + 2] = v * C[2]; buf[o + 3] = g; return; }
+  buf[o] = v * (1 - .30 * t); buf[o + 1] = v * (1 - .15 * t); buf[o + 2] = Math.min(255, v * (1 + .06 * t)); buf[o + 3] = g;
+}
+const level = l => l <= 0 ? 0 : l >= 1 ? 9 : (l * 10) | 0;
+
+function frame(t, dt) {
+  if (next) {
+    mix += dt / (wish ? 1.1 : 2.6);
+    if (mix >= 1) {
+      now_ = next; next = null; use(now_);
+      if (wish) { const w = wish; wish = null; toSeason(w); }
+    }
+  }
+  if (next) {
+    use(now_); compose(t, dt); bufA.set(buf);
+    use(next); compose(t, dt); blend(); use(now_);
+  } else {
+    compose(t, dt);
+    if (t > 22) { const todo = Object.keys(SEASONS).find(s => !scenes[s]); if (todo) bakeStep(todo); }
+  }
+  present();
+}
+function compose(t, dt) {
+  const top = shoreR * cols;
+  // 天空 + 光环 + 山
+  for (let i = 0; i < top; i++) {
+    const land = LAND[i];
+    if (!land) {
+      const g = RS[i]; let l = 0;
+      if (g) {
+        const ph = fr((RD[i] - t * CFG.ringSpeed) / CFG.ringGap);      // 圈往外走
+        const band = ph > .5 ? (ph - .5) * 2 : 0;                       // 外沿清晰，向内渐隐
+        l = band * band * CFG.ringBright * clamp(1.25 - RD[i] * 1.15, 0, 1);
+        l *= .8 + .2 * Math.sin(RD[i] * 40 + i);
+      }
+      if (l > .035) { const o = i * 4, v = 30 + 300 * l; buf[o] = buf[o + 1] = v; buf[o + 2] = v * 1.05; buf[o + 3] = g - 1; }
+      else { const o = i * 4; buf[o] = buf[o + 1] = buf[o + 2] = buf[o + 3] = 0; }
+      continue;
+    }
+    let l = L[i]; const z = Z[i];
+    if (land < 3 && z < .15) {                                          // 山脚薄雾慢慢飘
+      const x = (i % cols) / cols;
+      l += .26 * step(.15, .06, z) * step(.35, .8, n2(x * 7 - t * .05, z * 34 + t * .03));
+    }
+    cell(i, RAMP[level(l + DITH[i])], l, T[i], K[i]);
+  }
+  for (const s of stars) {
+    const l = s.b * (.55 + .45 * Math.sin(t * s.s + s.p));
+    if (l > .12) cell(s.i, l > .75 ? STAR : l > .5 ? PLUS : DOT, l, .1);
+  }
+  for (const s of trail) {                                             // 灯火一波波往山顶走
+    const l = s.hut ? .85 + .15 * Math.sin(t * 2 + s.p) : .58 + .42 * Math.max(0, Math.sin(s.zf * 60 - t * 1.1 + s.p * .25));
+    cell(s.i, s.hut ? STAR : l > .7 ? PLUS : DOT, l, 0, WARM);
+  }
+  // 湖面：倒影取样时左右错动
+  const wr = rows - shoreR, k = Math.max(1, (CFG.peak * 1.06 * U / ch) / wr), q = rows / 68;
+  for (let r = shoreR; r < rows; r++) {
+    const d = r - shoreR, dn = d / wr, rr = d / q;
+    const amp = CFG.wave * Math.min(q, cols / 200) * (.35 + dn * 2.6);
+    const w1 = Math.sin(rr * 1.25 - t * 1.5), far = 1 / (.35 + dn);
+    const sy0 = shoreR - 1 - d * k;
+    for (let c = 0; c < cols; c++) {
+      const cc = c / q;
+      const sx = c + amp * (w1 + .7 * Math.sin(rr * .55 + t * .9 + cc * .05));
+      const sy = sy0 + .9 * dn * Math.sin(cc * .13 + rr * .8 - t * 1.1);
+      const xi = Math.floor(sx), yi = Math.floor(sy), fx = sx - xi, fy = sy - yi;
+      const x0 = clamp(xi, 0, cols - 1), x1 = clamp(xi + 1, 0, cols - 1), y0 = clamp(yi, 0, shoreR - 1) * cols, y1 = clamp(yi + 1, 0, shoreR - 1) * cols;
+      let l = (L[y0 + x0] * (1 - fx) + L[y0 + x1] * fx) * (1 - fy) + (L[y1 + x0] * (1 - fx) + L[y1 + x1] * fx) * fy;
+      const tint = T[y0 + x0];
+      l *= .86 - .20 * dn;
+      const rip = Math.sin(cc * .07 * far + rr * 2.1 + t * .7) * Math.sin(cc * .031 * far - rr * 1.3 - t * .45);
+      if (rip > .55) l += (rip - .55) * .42; else if (rip < -.35) l *= 1 + (rip + .35) * .9;
+      const i = r * cols + c;
+      cell(i, WRAMP[level(l + DITH[i] * .6)], l * .92, .25 + .6 * tint, K[y0 + x0]);
+    }
+  }
+  // 水面上漂的花瓣/红叶
+  for (const f of floaters) {
+    f.x += f.v * dt * 1.2 * q; if (f.x >= cols) f.x -= cols;
+    const r = Math.floor(f.y + .6 * Math.sin(t * .8 + f.p + f.x * .05)); if (r < shoreR || r >= rows) continue;
+    cell(r * cols + (f.x | 0), f.v > .9 ? TILDE : DASH, .40 + .35 * f.v, 0, f.k);
+  }
+  // 雪花：用 ' - . 表示格子内的高低，下落更顺
+  for (const f of flakes) {
+    const sway = SE.fall === 'snow' ? 1 : 3.2;
+    f.y += f.v * dt * CFG.snowSpeed * (sway > 1 ? .8 + .5 * Math.sin(t * 1.3 + f.p) : 1);
+    f.x += (Math.sin(t * .6 + f.p) * .9 + (sway > 1 ? -.6 : .5)) * (.4 + f.d) * dt * q * sway;
+    if (f.y >= rows) { f.y -= rows; f.x = Math.random() * cols; }
+    if (f.x >= cols) f.x -= cols; else if (f.x < 0) f.x += cols;
+    const r = f.y | 0, s = f.y - r, i = r * cols + (f.x | 0);
+    if (r >= shoreR && f.d < .5) continue;
+    if (SE.fall === 'snow') cell(i, f.d > .86 ? STAR : s < .33 ? TICK : s < .66 ? DASH : DOT, .35 + .65 * f.d, 0);
+    else {                                                              // 花瓣/落叶一边飘一边翻面
+      const turn = Math.floor(t * (1.5 + f.d * 2) + f.p * 3) & 3, petal = SE.fall === 'petal';
+      cell(i, petal ? [GRAVE, TILDE, COMMA, f.d > .7 ? RO : TICK][turn] : f.d > .5 ? [STAR, PCT, EX, TILDE][turn] : [COMMA, TILDE, TICK, DASH][turn],
+        .45 + .55 * f.d, 0, kindCol(petal ? 'pink' : 'maple', f.p / 6.28));
+    }
+  }
+  // 萤火虫：贴着湖岸游走，一明一灭，水里有影
+  for (const f of flies) {
+    const l = Math.max(0, Math.sin(t * f.s * 1.3 + f.p)) ** 1.5; if (l < .08) continue;
+    const c = Math.floor((f.x + .03 * Math.sin(t * .23 * f.s + f.p) + .012 * Math.sin(t * .7 + f.p * 2)) * cols), h = f.y * U / ch * (1 + .15 * Math.sin(t * .5 + f.p));
+    if (c < 1 || c >= cols - 1) continue;
+    const r = Math.floor(shoreR + rows * .12 - h), i = r * cols + c;
+    if (r < 0 || r >= rows) continue;
+    cell(i, l > .6 ? RO : l > .3 ? STAR : DOT, l, 0, GLOW);
+    if (l > .55) { cell(i - 1, DASH, l * .25, 0, GLOW); cell(i + 1, DASH, l * .25, 0, GLOW); }
+    const m = Math.round(r + 3 + h * .25 + 2 * Math.sin(t + f.p)); if (m >= shoreR && m < rows && l > .4) cell(m * cols + c, TILDE, l * .35, 0, GLOW);
+  }
+}
+function present() {
+  if (gl) {
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  } else {                                 // 没有 WebGL 时的后备
+    g2d.globalCompositeOperation = 'source-over'; g2d.fillStyle = '#050608'; g2d.fillRect(0, 0, W, H);
+    g2d.font = `bold ${ch}px Menlo,Consolas,monospace`; g2d.textBaseline = 'top';
+    for (let i = 0, n = cols * rows; i < n; i++) {
+      const o = i * 4; if (!buf[o + 3]) continue;
+      g2d.fillStyle = `rgb(${buf[o] & 240},${buf[o + 1] & 240},${buf[o + 2] & 240})`;
+      g2d.fillText(GLYPHS[buf[o + 3]], (i % cols) * cw - ox, Math.floor(i / cols) * ch);
+    }
+  }
+}
+
+/* ───────── 启动 ───────── */
+let last = 0, raf = 0, T0 = 20, fps = 60, shown = 0;
+const info = document.getElementById('info');
+function loop(now) {
+  const raw = (now - last) / 1000; last = now;
+  const dt = Math.min(.05, Math.max(0, raw)) * calm; T0 += dt;
+  frame(T0, dt);
+  if (raw > 0) fps += (1 / raw - fps) * .05;
+  if (!info.hidden && now - shown > 300) { shown = now; info.textContent = `${fps.toFixed(0)} fps  ${cols}×${rows}`; }
+  raf = requestAnimationFrame(loop);
+}
+if (gl) {
+  initGL();
+  scene.addEventListener('webglcontextlost', e => e.preventDefault());
+  scene.addEventListener('webglcontextrestored', () => { initGL(); build(); });
+}
+build();
+let rz; addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(build); });
+const full = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch(() => {});
+scene.addEventListener('dblclick', full);
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'f' || e.key === 'F') full();
+  if (e.key === 'i' || e.key === 'I') info.hidden = !info.hidden;
+});
+/* ───────── 界面 ───────── */
+const $ = id => document.getElementById(id), body = document.body, TINT = { winter: '#a9c4e6', spring: '#f3a9bf', summer: '#f0b866', autumn: '#ee8350' };
+let shownSeason, amb = null, sounding = false, pump;
+function pick(name) {
+  shownSeason = name; document.documentElement.style.setProperty('--tint', TINT[name]);
+  document.querySelectorAll('#ssn button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === name));
+  toSeason(name); amb?.set(name);
+}
+const loud = () => ($('vol').value / 100) ** 1.6 * 1.5;
+function sound(on) {
+  if (on && !amb) {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    amb = new Ambience(new AC(), shownSeason);
+    pump = setInterval(() => { if (amb.c.state === 'running' && sounding) amb.advance(amb.c.currentTime + 2.5); }, 400);
+  }
+  if (!amb) return;
+  sounding = on; $('snd').setAttribute('aria-pressed', on); body.classList.add('playing');
+  if (on) { amb.c.resume(); amb.volume(loud(), 1.2); }
+  else { amb.volume(0, .25); setTimeout(() => { if (!sounding) amb.c.suspend(); }, 1500); }
+}
+function setVol() { $('vol').style.setProperty('--v', $('vol').value + '%'); if (sounding) amb.volume(loud(), .1); }
+try { const v = localStorage.getItem('fuji-vol'); if (v !== null) $('vol').value = v; } catch {}
+$('vol').addEventListener('input', () => { setVol(); if (!sounding) sound(true); try { localStorage.setItem('fuji-vol', $('vol').value); } catch {} });
+$('snd').addEventListener('click', () => sound(!sounding));
+$('fs').addEventListener('click', full);
+$('ssn').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { pick(b.dataset.s); if (!amb) sound(true); } });
+scene.addEventListener('click', () => { if (!amb) sound(true); });          // 浏览器规定要先有一次点击才能出声
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === ' ' && !e.target.closest('button,input')) { e.preventDefault(); sound(!sounding); }
+  const s = { 1: 'spring', 2: 'summer', 3: 'autumn', 4: 'winter' }[e.key]; if (s) pick(s);
+});
+let idleT; const wake = () => { body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (sounding && !document.querySelector('.ui :focus-visible')) body.classList.add('idle'); }, 4000); };
+for (const ev of ['pointermove', 'pointerdown', 'keydown']) addEventListener(ev, wake);
+setVol(); pick(SEASON); wake();
+raf = requestAnimationFrame(n => { last = n; loop(n); });
+}
+</script>
+</body>
+</html>
