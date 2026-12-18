@@ -419,3 +419,6 @@ D.update({
 D.update({
  '「ins 短视频」和「EEVEE」各自单独成一块小面板，排在「渲染转台视频」下面':('「Instagram ショート動画」と「EEVEE」をそれぞれ独立した小パネルにし、「ターンテーブル動画を書き出す」の下に配置','Instagram video and EEVEE now each have their own sub-panel, right below Render Turntable Video'),
 })
+D.update({
+ '出 ins 视频不再把 EEVEE 精细档改回干净，按你选的那档渲':('Instagram 動画の書き出しで EEVEE の高精細がクリーンに戻らなくなり、選んだ品質でレンダリング','Rendering an Instagram video no longer drops EEVEE Fine back to Clean; it uses the level you picked'),
+})

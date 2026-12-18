@@ -3154,7 +3154,7 @@ class XM_OT_render_turntable(bpy.types.Operator):
 
 
 class XM_OT_ins_reel(bpy.types.Operator):
-    """一键出 ins 短视频：按选好的比例（竖屏 9:16 / 帖子 4:5 / 方块 1:1），宽 1080、30fps、H.264 MP4，EEVEE 干净档，转一圈 8 秒，点完直接开始渲染"""
+    """一键出 ins 短视频：按选好的比例（竖屏 9:16 / 帖子 4:5 / 方块 1:1），宽 1080、30fps、H.264 MP4，EEVEE 用面板上选的质量，转一圈 8 秒，点完直接开始渲染"""
     bl_idname = "xm.ins_reel"
     bl_label = "一键出 ins 短视频"
 
@@ -3172,11 +3172,10 @@ class XM_OT_ins_reel(bpy.types.Operator):
         r.resolution_percentage = 100
         r.fps = 30
         r.fps_base = 1.0
-        # 引擎：EEVEE 干净档，够快也够干净
-        if p.ev_quality == 'FINE':
-            p.ev_quality = 'CLEAN'
+        # 引擎：EEVEE，质量用面板上选的那一档（快速 / 干净 / 精细）
         if not (p.use_eevee and is_eevee(scene)):
             bpy.ops.xm.eevee()
+        _upd_ev_quality(p, context)
         # 转台：一圈 8 秒 = 240 帧；面板上自己的帧数不动
         old_frames, old_video = p.tt_frames, p.tt_video
         p.tt_frames = INS_SECONDS * 30
