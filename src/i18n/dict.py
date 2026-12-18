@@ -416,3 +416,6 @@ D.update({
  '比例同步':('比率の同期','Aspect sync'),
  '点 ins 的 9:16 / 4:5 / 1:1 时，上面的画面比例、长边像素和相机取景马上跟着变；反过来在上面选比例，下面的按钮也跟着亮':('Instagram の 9:16／4:5／1:1 を押すと、上の画面比率・長辺ピクセル・カメラの構図がすぐ追従。逆に上で比率を選ぶと、下のボタンも連動します','Clicking the Instagram 9:16 / 4:5 / 1:1 buttons now updates the aspect, long-edge pixels and camera framing above right away; picking an aspect above lights up the matching button below'),
 })
+D.update({
+ '「ins 短视频」和「EEVEE」各自单独成一块小面板，排在「渲染转台视频」下面':('「Instagram ショート動画」と「EEVEE」をそれぞれ独立した小パネルにし、「ターンテーブル動画を書き出す」の下に配置','Instagram video and EEVEE now each have their own sub-panel, right below Render Turntable Video'),
+})

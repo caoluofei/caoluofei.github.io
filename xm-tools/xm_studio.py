@@ -3749,29 +3749,57 @@ class XM_PT_output(XM_PT_base, bpy.types.Panel):
         row.operator("xm.render_turntable",
                      text="渲染转台视频" if p.tt_video else "渲染转台序列",
                      icon='RENDER_ANIMATION')
-        box = lay.box()
-        box.row().prop(p, "ins_format", expand=True)
-        row = box.row()
-        row.scale_y = 1.4
-        row.operator("xm.ins_reel", text="一键出 ins 短视频（8 秒一圈）", icon='FILE_MOVIE')
 
-        box = lay.box()
+
+class XM_PT_ins(XM_PT_base, bpy.types.Panel):
+    bl_parent_id = "XM_PT_output"
+    bl_label = "ins 短视频"
+    bl_order = 0
+
+    def draw_header(self, context):
+        self.layout.label(icon='FILE_MOVIE')
+
+    def draw(self, context):
+        p = context.scene.xm_props
+        lay = self.layout
+        lay.row().prop(p, "ins_format", expand=True)
+        row = lay.row()
+        row.scale_y = 1.4
+        row.operator("xm.ins_reel", text="一键出 ins 短视频（8 秒一圈）", icon='RENDER_ANIMATION')
+        col = lay.column(align=True)
+        col.scale_y = 0.8
+        col.enabled = False
+        col.label(text="宽 1080 · 30fps · MP4 · 可无缝循环")
+
+
+class XM_PT_eevee(XM_PT_base, bpy.types.Panel):
+    bl_parent_id = "XM_PT_output"
+    bl_label = "EEVEE"
+    bl_order = 1
+
+    def draw_header(self, context):
+        self.layout.label(icon='SHADING_RENDERED')
+
+    def draw(self, context):
+        p = context.scene.xm_props
+        lay = self.layout
         ev = is_eevee(context.scene)
-        row = box.row(align=True)
+        row = lay.row(align=True)
         row.scale_y = 1.4
         row.operator("xm.eevee", text="EEVEE 一键" if not ev else "重新套用 EEVEE",
                      icon='SHADING_RENDERED', depress=ev)
         if ev:
             row.operator("xm.cycles", text="", icon='LOOP_BACK')
-            box.row().prop(p, "ev_quality", expand=True)
+            lay.row().prop(p, "ev_quality", expand=True)
         else:
-            box.label(text="快速转台：EEVEE，效果接近 Cycles", icon='INFO')
+            lay.label(text="快速转台：EEVEE，效果接近 Cycles", icon='INFO')
 
 
 class XM_PT_quality(XM_PT_base, bpy.types.Panel):
     bl_parent_id = "XM_PT_output"
     bl_label = "渲染质量"
     bl_options = {'DEFAULT_CLOSED'}
+    bl_order = 2
 
     def draw(self, context):
         p = context.scene.xm_props
@@ -3828,6 +3856,8 @@ classes = (
     XM_PT_glow,
     XM_PT_vig,
     XM_PT_output,
+    XM_PT_ins,
+    XM_PT_eevee,
     XM_PT_quality,
 )
 
