@@ -13,7 +13,7 @@
 bl_info = {
     "name": "XM_Studio",
     "author": "XM",
-    "version": (2, 12, 0),
+    "version": (2, 12, 1),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Studio",
     "description": "导入雕刻模型，自动上材质（程序化/顶点色/SP 贴图）、三点光+轮廓光、相机取景，一键多角度渲染 / 转台",
@@ -2694,7 +2694,40 @@ def _upd_ev_quality(self, context):
         _try_set(sc.eevee, 'taa_render_samples', n)
 
 
+_INS_SYNC = [False]
+
+
+def _upd_ins_format(self, context):
+    """点 ins 比例时，上面的「画面比例 / 长边像素」马上跟着变，相机也马上重新取景。"""
+    if _INS_SYNC[0]:
+        return
+    f = next((f for f in INS_FORMATS if f[0] == self.ins_format), None)
+    if f is None:
+        return
+    _INS_SYNC[0] = True
+    try:
+        self.aspect = f[3]
+        self.res = f[4]
+    finally:
+        _INS_SYNC[0] = False
+    _upd_res(self, context)
+
+
+def _sync_ins_from_aspect(p):
+    """反过来：上面手动选了 9:16 / 4:5 / 1:1，下面的 ins 按钮也跟着亮。"""
+    if _INS_SYNC[0]:
+        return
+    k = next((f[0] for f in INS_FORMATS if f[3] == p.aspect), None)
+    if k and p.ins_format != k:
+        _INS_SYNC[0] = True
+        try:
+            p.ins_format = k
+        finally:
+            _INS_SYNC[0] = False
+
+
 def _upd_res(self, context):
+    _sync_ins_from_aspect(self)
     apply_resolution(context.scene, self)
     place_camera(context.scene)
     if self.ca_enable or self.glow_enable or self.vig_enable:
@@ -2896,7 +2929,7 @@ class XM_Props(bpy.types.PropertyGroup):
     tt_frames: IntProperty(name="转台帧数", min=24, max=1440, default=120)
     tt_video: BoolProperty(name="直接出 MP4", default=False,
                            description="转台直接输出 H.264 视频，不用再自己拼序列帧（不支持透明背景）")
-    ins_format: EnumProperty(name="ins 画面", default='REELS',
+    ins_format: EnumProperty(name="ins 画面", default='REELS', update=_upd_ins_format,
                              items=[(k, n, d) for k, n, d, _, _ in INS_FORMATS])
     use_eevee: BoolProperty(name="用 EEVEE", default=False,
                             description="点过「EEVEE 一键」后为开。重新打光时也会沿用 EEVEE")
@@ -3121,7 +3154,7 @@ class XM_OT_render_turntable(bpy.types.Operator):
 
 
 class XM_OT_ins_reel(bpy.types.Operator):
-    """一键出 ins 短视频：按选好的比例（竖屏 9:16 / 帖子 4:5 / 方块 1:1），宽 1080、30fps、H.264 MP4，EEVEE 干净档，转一圈 8 秒，点完直接开始渲染"""
+    """一键出 ins 短视频：按选好的比例（竖屏 9:16 / 帖子 4:5 / 方块 1:1），宽 1080、30fps、H.264 MP4，EEVEE 用面板上选的质量，转一圈 8 秒，点完直接开始渲染"""
     bl_idname = "xm.ins_reel"
     bl_label = "一键出 ins 短视频"
 
@@ -3139,11 +3172,10 @@ class XM_OT_ins_reel(bpy.types.Operator):
         r.resolution_percentage = 100
         r.fps = 30
         r.fps_base = 1.0
-        # 引擎：EEVEE 干净档，够快也够干净
-        if p.ev_quality == 'FINE':
-            p.ev_quality = 'CLEAN'
+        # 引擎：EEVEE，质量用面板上选的那一档（快速 / 干净 / 精细）
         if not (p.use_eevee and is_eevee(scene)):
             bpy.ops.xm.eevee()
+        _upd_ev_quality(p, context)
         # 转台：一圈 8 秒 = 240 帧；面板上自己的帧数不动
         old_frames, old_video = p.tt_frames, p.tt_video
         p.tt_frames = INS_SECONDS * 30
@@ -3716,29 +3748,57 @@ class XM_PT_output(XM_PT_base, bpy.types.Panel):
         row.operator("xm.render_turntable",
                      text="渲染转台视频" if p.tt_video else "渲染转台序列",
                      icon='RENDER_ANIMATION')
-        box = lay.box()
-        box.row().prop(p, "ins_format", expand=True)
-        row = box.row()
-        row.scale_y = 1.4
-        row.operator("xm.ins_reel", text="一键出 ins 短视频（8 秒一圈）", icon='FILE_MOVIE')
 
-        box = lay.box()
+
+class XM_PT_ins(XM_PT_base, bpy.types.Panel):
+    bl_parent_id = "XM_PT_output"
+    bl_label = "ins 短视频"
+    bl_order = 0
+
+    def draw_header(self, context):
+        self.layout.label(icon='FILE_MOVIE')
+
+    def draw(self, context):
+        p = context.scene.xm_props
+        lay = self.layout
+        lay.row().prop(p, "ins_format", expand=True)
+        row = lay.row()
+        row.scale_y = 1.4
+        row.operator("xm.ins_reel", text="一键出 ins 短视频（8 秒一圈）", icon='RENDER_ANIMATION')
+        col = lay.column(align=True)
+        col.scale_y = 0.8
+        col.enabled = False
+        col.label(text="宽 1080 · 30fps · MP4 · 可无缝循环")
+
+
+class XM_PT_eevee(XM_PT_base, bpy.types.Panel):
+    bl_parent_id = "XM_PT_output"
+    bl_label = "EEVEE"
+    bl_order = 1
+
+    def draw_header(self, context):
+        self.layout.label(icon='SHADING_RENDERED')
+
+    def draw(self, context):
+        p = context.scene.xm_props
+        lay = self.layout
         ev = is_eevee(context.scene)
-        row = box.row(align=True)
+        row = lay.row(align=True)
         row.scale_y = 1.4
         row.operator("xm.eevee", text="EEVEE 一键" if not ev else "重新套用 EEVEE",
                      icon='SHADING_RENDERED', depress=ev)
         if ev:
             row.operator("xm.cycles", text="", icon='LOOP_BACK')
-            box.row().prop(p, "ev_quality", expand=True)
+            lay.row().prop(p, "ev_quality", expand=True)
         else:
-            box.label(text="快速转台：EEVEE，效果接近 Cycles", icon='INFO')
+            lay.label(text="快速转台：EEVEE，效果接近 Cycles", icon='INFO')
 
 
 class XM_PT_quality(XM_PT_base, bpy.types.Panel):
     bl_parent_id = "XM_PT_output"
     bl_label = "渲染质量"
     bl_options = {'DEFAULT_CLOSED'}
+    bl_order = 2
 
     def draw(self, context):
         p = context.scene.xm_props
@@ -3795,6 +3855,8 @@ classes = (
     XM_PT_glow,
     XM_PT_vig,
     XM_PT_output,
+    XM_PT_ins,
+    XM_PT_eevee,
     XM_PT_quality,
 )
 
