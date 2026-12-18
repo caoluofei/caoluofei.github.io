@@ -160,7 +160,7 @@ a.inv-item:hover,a.inv-item:focus-visible{border-color:var(--or2);background:var
         <canvas width="48" height="48" data-badge="STUDIO" aria-hidden="true"></canvas>
         <div>
           <h2 class="en">XM_Studio</h2>
-          <div class="ver en">VER 2.12.0</div>
+          <div class="ver en">VER 2.12.1</div>
         </div>
       </div>
       <p>导入雕刻模型，自动上材质、打三点光和轮廓光、摆好相机，一键渲染多角度和转台。为 ZBrush 出图准备的 Blender 插件。</p>
@@ -829,7 +829,7 @@ document.getElementById('feats').innerHTML=FEATS.map(([ic,t,d],i)=>`<div class="
 document.querySelectorAll('[data-ic]').forEach(cv=>{const [kind,k]=cv.dataset.ic.split(':');if(kind==='ball')blit(cv.getContext('2d'),sphere(k,hx('#000000')),0,0);});
 
 /* 道具栏：左上角菜单。以后加新工具，在 TOOLS 里加一行就行 */
-const TOOLS=[{name:'XM_Studio',ver:'2.12.0',desc:'一键打光渲染',href:'#xm-studio',badge:'STUDIO',about:'雕刻模型的打光相机。导入模型，一键上材质、打灯、摆机位，出图和转台都交给它。'},
+const TOOLS=[{name:'XM_Studio',ver:'2.12.1',desc:'一键打光渲染',href:'#xm-studio',badge:'STUDIO',about:'雕刻模型的打光相机。导入模型，一键上材质、打灯、摆机位，出图和转台都交给它。'},
   {name:'XM_Cinema',ver:'0.3.1',desc:'室外电影感气氛图',href:'#xm-cinema',badge:'CINEMA',about:'把模型放进真实的天地里拍。拖一下时间就从清晨到深夜，挑个天气，摆镜头、打霓虹、加胶片，气氛图和小短片一次出。'},
   {name:'XM_Print',ver:'1.4.1',desc:'3D 打印前处理',href:'#xm-print',badge:'PRINT',about:'GK 打印前的工具箱。缩放、检查修破面、掏空开孔，最后每个零件导出 STL。'},
   {name:'XM_Pixel',ver:'0.6.2',desc:'3D 转像素画',href:'#xm-pixel',badge:'PIXEL',about:'把雕刻变成像素画的相机。选好调色板和尺寸，一键出图，还能转一圈出精灵表。'}];
@@ -1534,6 +1534,7 @@ document.getElementById('skins').addEventListener('click',()=>setTimeout(()=>{dr
 
 /* 更新日志 */
 const LOG=[
+  ['XM_Studio','2.12.1','比例同步',['点 ins 的 9:16 / 4:5 / 1:1 时，上面的画面比例、长边像素和相机取景马上跟着变；反过来在上面选比例，下面的按钮也跟着亮']],
   ['XM_Studio','2.12.0','ins 短视频',['「输出」里新增「一键出 ins 短视频」：竖屏 9:16、帖子 4:5、方块 1:1 三种比例，宽 1080、30fps、H.264 MP4，转一圈 8 秒，点完直接开始渲染','自动切到 EEVEE 干净档，相机按新比例重新取景']],
   ['XM_Studio','2.11.1','渲染转台按钮',['「输出」里加了「渲染转台视频」大按钮：一键设好转台并开始渲染，不用再按 Ctrl+F12']],
   ['XM_Studio','2.11.0','EEVEE 一键',['「输出」里新增「EEVEE 一键」：渲染引擎切到 EEVEE，光追反射、屏幕空间全局光、抖动软阴影、体积按 Cycles 的观感调好','场景里的材质自动转换：Cycles 专用的凸起检测换成预先算好的网格属性，玻璃、透明、透光材质打开对应的 EEVEE 开关','三档质量：快速 / 干净 / 精细，随时点「切回 Cycles」恢复原样','转台可以直接输出 MP4 视频']],

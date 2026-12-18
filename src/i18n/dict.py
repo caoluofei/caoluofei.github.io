@@ -412,3 +412,7 @@ D.update({
  '「输出」里新增「一键出 ins 短视频」：竖屏 9:16、帖子 4:5、方块 1:1 三种比例，宽 1080、30fps、H.264 MP4，转一圈 8 秒，点完直接开始渲染':('「出力」に「Instagram ショート動画をワンクリック」を追加。縦 9:16・投稿 4:5・正方形 1:1 の 3 種類、幅 1080・30fps・H.264 MP4、1 周 8 秒で、押すとすぐレンダリング開始','New one-click Instagram video in Output: vertical 9:16, feed 4:5 or square 1:1, 1080 wide, 30fps, H.264 MP4, one full turn in 8 seconds, and it starts rendering right away'),
  '自动切到 EEVEE 干净档，相机按新比例重新取景':('自動で EEVEE のクリーン品質に切り替え、カメラは新しい比率に合わせて構図を取り直します','Switches to EEVEE Clean automatically and reframes the camera for the new aspect'),
 })
+D.update({
+ '比例同步':('比率の同期','Aspect sync'),
+ '点 ins 的 9:16 / 4:5 / 1:1 时，上面的画面比例、长边像素和相机取景马上跟着变；反过来在上面选比例，下面的按钮也跟着亮':('Instagram の 9:16／4:5／1:1 を押すと、上の画面比率・長辺ピクセル・カメラの構図がすぐ追従。逆に上で比率を選ぶと、下のボタンも連動します','Clicking the Instagram 9:16 / 4:5 / 1:1 buttons now updates the aspect, long-edge pixels and camera framing above right away; picking an aspect above lights up the matching button below'),
+})

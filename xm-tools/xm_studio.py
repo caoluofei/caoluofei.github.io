@@ -13,7 +13,7 @@
 bl_info = {
     "name": "XM_Studio",
     "author": "XM",
-    "version": (2, 12, 0),
+    "version": (2, 12, 1),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Studio",
     "description": "导入雕刻模型，自动上材质（程序化/顶点色/SP 贴图）、三点光+轮廓光、相机取景，一键多角度渲染 / 转台",
@@ -2694,7 +2694,40 @@ def _upd_ev_quality(self, context):
         _try_set(sc.eevee, 'taa_render_samples', n)
 
 
+_INS_SYNC = [False]
+
+
+def _upd_ins_format(self, context):
+    """点 ins 比例时，上面的「画面比例 / 长边像素」马上跟着变，相机也马上重新取景。"""
+    if _INS_SYNC[0]:
+        return
+    f = next((f for f in INS_FORMATS if f[0] == self.ins_format), None)
+    if f is None:
+        return
+    _INS_SYNC[0] = True
+    try:
+        self.aspect = f[3]
+        self.res = f[4]
+    finally:
+        _INS_SYNC[0] = False
+    _upd_res(self, context)
+
+
+def _sync_ins_from_aspect(p):
+    """反过来：上面手动选了 9:16 / 4:5 / 1:1，下面的 ins 按钮也跟着亮。"""
+    if _INS_SYNC[0]:
+        return
+    k = next((f[0] for f in INS_FORMATS if f[3] == p.aspect), None)
+    if k and p.ins_format != k:
+        _INS_SYNC[0] = True
+        try:
+            p.ins_format = k
+        finally:
+            _INS_SYNC[0] = False
+
+
 def _upd_res(self, context):
+    _sync_ins_from_aspect(self)
     apply_resolution(context.scene, self)
     place_camera(context.scene)
     if self.ca_enable or self.glow_enable or self.vig_enable:
@@ -2896,7 +2929,7 @@ class XM_Props(bpy.types.PropertyGroup):
     tt_frames: IntProperty(name="转台帧数", min=24, max=1440, default=120)
     tt_video: BoolProperty(name="直接出 MP4", default=False,
                            description="转台直接输出 H.264 视频，不用再自己拼序列帧（不支持透明背景）")
-    ins_format: EnumProperty(name="ins 画面", default='REELS',
+    ins_format: EnumProperty(name="ins 画面", default='REELS', update=_upd_ins_format,
                              items=[(k, n, d) for k, n, d, _, _ in INS_FORMATS])
     use_eevee: BoolProperty(name="用 EEVEE", default=False,
                             description="点过「EEVEE 一键」后为开。重新打光时也会沿用 EEVEE")
