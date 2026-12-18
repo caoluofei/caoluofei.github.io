@@ -13,7 +13,7 @@
 bl_info = {
     "name": "XM_Studio",
     "author": "XM",
-    "version": (2, 11, 1),
+    "version": (2, 12, 0),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Studio",
     "description": "导入雕刻模型，自动上材质（程序化/顶点色/SP 贴图）、三点光+轮廓光、相机取景，一键多角度渲染 / 转台",
@@ -1310,6 +1310,13 @@ def apply_render_settings(scene, p):
 # 观感尽量贴近 Cycles。Cycles 专用、EEVEE 不支持的节点（Pointiness 凸起检测）
 # 会被换成一份预先算好的网格属性，切回 Cycles 时再换回去。
 
+INS_SECONDS = 8   # 转一圈 8 秒：Reels 里看着不急，也不拖
+# ins 画面：key, 名字, 说明, 画面比例, 长边像素
+INS_FORMATS = [
+    ('REELS', "竖屏 9:16", "Reels / 快拍，1080×1920，占满手机屏幕", '9_16', 1920),
+    ('FEED', "帖子 4:5", "主页帖子，1080×1350，信息流里最占地方", '4_5', 1350),
+    ('SQUARE', "方块 1:1", "方块帖子，1080×1080，主页格子里不会被裁", '1_1', 1080),
+]
 EV_POINT_ATTR = "xm_pointiness"
 EV_POINT_NODE = "XM_EV_Pointiness"
 EEVEE_QUALITY = [
@@ -1712,6 +1719,7 @@ ASPECTS = [
     ("16_9", "16:9 横（视频/封面）", 16, 9),
     ("2_3", "2:3 竖", 2, 3),
     ("3_2", "3:2 横", 3, 2),
+    ("4_5", "4:5 竖（ins 帖子）", 4, 5),   # 只能加在最后，老文件存的是序号
 ]
 
 
@@ -2888,6 +2896,8 @@ class XM_Props(bpy.types.PropertyGroup):
     tt_frames: IntProperty(name="转台帧数", min=24, max=1440, default=120)
     tt_video: BoolProperty(name="直接出 MP4", default=False,
                            description="转台直接输出 H.264 视频，不用再自己拼序列帧（不支持透明背景）")
+    ins_format: EnumProperty(name="ins 画面", default='REELS',
+                             items=[(k, n, d) for k, n, d, _, _ in INS_FORMATS])
     use_eevee: BoolProperty(name="用 EEVEE", default=False,
                             description="点过「EEVEE 一键」后为开。重新打光时也会沿用 EEVEE")
     ev_quality: EnumProperty(name="EEVEE 质量", default='CLEAN', update=_upd_ev_quality,
@@ -3102,6 +3112,54 @@ class XM_OT_render_turntable(bpy.types.Operator):
             r = scene.render
             r.resolution_x -= r.resolution_x % 2
             r.resolution_y -= r.resolution_y % 2
+        try:
+            os.makedirs(bpy.path.abspath(out_dir(p)), exist_ok=True)
+        except Exception:
+            pass
+        bpy.ops.render.render('INVOKE_DEFAULT', animation=True)
+        return {'FINISHED'}
+
+
+class XM_OT_ins_reel(bpy.types.Operator):
+    """一键出 ins 短视频：按选好的比例（竖屏 9:16 / 帖子 4:5 / 方块 1:1），宽 1080、30fps、H.264 MP4，EEVEE 干净档，转一圈 8 秒，点完直接开始渲染"""
+    bl_idname = "xm.ins_reel"
+    bl_label = "一键出 ins 短视频"
+
+    def execute(self, context):
+        scene = context.scene
+        p = scene.xm_props
+        if get_rig() is None:
+            self.report({'ERROR'}, "先点一下'打光'")
+            return {'CANCELLED'}
+        r = scene.render
+        # 画面：宽 1080，比例按选择（ins 推荐尺寸），相机按新比例重新取景
+        _, _, _, asp, long_px = next(f for f in INS_FORMATS if f[0] == p.ins_format)
+        p.aspect = asp
+        p.res = long_px
+        r.resolution_percentage = 100
+        r.fps = 30
+        r.fps_base = 1.0
+        # 引擎：EEVEE 干净档，够快也够干净
+        if p.ev_quality == 'FINE':
+            p.ev_quality = 'CLEAN'
+        if not (p.use_eevee and is_eevee(scene)):
+            bpy.ops.xm.eevee()
+        # 转台：一圈 8 秒 = 240 帧；面板上自己的帧数不动
+        old_frames, old_video = p.tt_frames, p.tt_video
+        p.tt_frames = INS_SECONDS * 30
+        p.tt_video = True
+        try:
+            if 'FINISHED' not in bpy.ops.xm.turntable():
+                return {'CANCELLED'}
+        finally:
+            p.tt_frames, p.tt_video = old_frames, old_video
+        set_output_video(scene)
+        ff = r.ffmpeg
+        _try_set(ff, 'constant_rate_factor', 'HIGH')
+        _try_set(ff, 'gopsize', 30)
+        _try_set(ff, 'use_max_b_frames', True)
+        _try_set(ff, 'max_b_frames', 2)
+        r.filepath = os.path.join(out_dir(p), "%s_ins_%s_" % (p.prefix, p.ins_format.lower()))
         try:
             os.makedirs(bpy.path.abspath(out_dir(p)), exist_ok=True)
         except Exception:
@@ -3658,6 +3716,11 @@ class XM_PT_output(XM_PT_base, bpy.types.Panel):
         row.operator("xm.render_turntable",
                      text="渲染转台视频" if p.tt_video else "渲染转台序列",
                      icon='RENDER_ANIMATION')
+        box = lay.box()
+        box.row().prop(p, "ins_format", expand=True)
+        row = box.row()
+        row.scale_y = 1.4
+        row.operator("xm.ins_reel", text="一键出 ins 短视频（8 秒一圈）", icon='FILE_MOVIE')
 
         box = lay.box()
         ev = is_eevee(context.scene)
@@ -3707,6 +3770,7 @@ classes = (
     XM_OT_render_angles,
     XM_OT_turntable,
     XM_OT_render_turntable,
+    XM_OT_ins_reel,
     XM_OT_eevee,
     XM_OT_cycles,
     XM_OT_copy_angle,

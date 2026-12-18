@@ -407,3 +407,8 @@ D.update({
  '渲染转台按钮':('ターンテーブル書き出しボタン','Render Turntable button'),
  '「输出」里加了「渲染转台视频」大按钮：一键设好转台并开始渲染，不用再按 Ctrl+F12':('「出力」に「ターンテーブル動画を書き出す」ボタンを追加。ワンクリックで設定からレンダリングまで、Ctrl+F12 は不要に','Output now has a big Render Turntable Video button: one click sets up the turntable and starts rendering, no more Ctrl+F12'),
 })
+D.update({
+ 'ins 短视频':('Instagram ショート動画','Instagram Reels'),
+ '「输出」里新增「一键出 ins 短视频」：竖屏 9:16、帖子 4:5、方块 1:1 三种比例，宽 1080、30fps、H.264 MP4，转一圈 8 秒，点完直接开始渲染':('「出力」に「Instagram ショート動画をワンクリック」を追加。縦 9:16・投稿 4:5・正方形 1:1 の 3 種類、幅 1080・30fps・H.264 MP4、1 周 8 秒で、押すとすぐレンダリング開始','New one-click Instagram video in Output: vertical 9:16, feed 4:5 or square 1:1, 1080 wide, 30fps, H.264 MP4, one full turn in 8 seconds, and it starts rendering right away'),
+ '自动切到 EEVEE 干净档，相机按新比例重新取景':('自動で EEVEE のクリーン品質に切り替え、カメラは新しい比率に合わせて構図を取り直します','Switches to EEVEE Clean automatically and reframes the camera for the new aspect'),
+})
