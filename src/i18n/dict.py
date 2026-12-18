@@ -403,3 +403,7 @@ D.update({
  '三档质量：快速 / 干净 / 精细，随时点「切回 Cycles」恢复原样':('品質は 3 段階：高速／クリーン／高精細。「Cycles に戻す」でいつでも元どおり','Three quality levels: Fast / Clean / Fine, and Back to Cycles restores everything at any time'),
  '转台可以直接输出 MP4 视频':('ターンテーブルを MP4 動画で直接書き出せます','Turntables can render straight to MP4 video'),
 })
+D.update({
+ '渲染转台按钮':('ターンテーブル書き出しボタン','Render Turntable button'),
+ '「输出」里加了「渲染转台视频」大按钮：一键设好转台并开始渲染，不用再按 Ctrl+F12':('「出力」に「ターンテーブル動画を書き出す」ボタンを追加。ワンクリックで設定からレンダリングまで、Ctrl+F12 は不要に','Output now has a big Render Turntable Video button: one click sets up the turntable and starts rendering, no more Ctrl+F12'),
+})

@@ -13,7 +13,7 @@
 bl_info = {
     "name": "XM_Studio",
     "author": "XM",
-    "version": (2, 11, 0),
+    "version": (2, 11, 1),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Studio",
     "description": "导入雕刻模型，自动上材质（程序化/顶点色/SP 贴图）、三点光+轮廓光、相机取景，一键多角度渲染 / 转台",
@@ -3087,6 +3087,29 @@ class XM_OT_cycles(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class XM_OT_render_turntable(bpy.types.Operator):
+    """设置转台并马上开始渲染整段动画（勾了「直接出 MP4」就输出视频）"""
+    bl_idname = "xm.render_turntable"
+    bl_label = "渲染转台"
+
+    def execute(self, context):
+        scene = context.scene
+        p = scene.xm_props
+        if 'FINISHED' not in bpy.ops.xm.turntable():
+            return {'CANCELLED'}
+        if p.tt_video:
+            # H.264 要求宽高都是偶数
+            r = scene.render
+            r.resolution_x -= r.resolution_x % 2
+            r.resolution_y -= r.resolution_y % 2
+        try:
+            os.makedirs(bpy.path.abspath(out_dir(p)), exist_ok=True)
+        except Exception:
+            pass
+        bpy.ops.render.render('INVOKE_DEFAULT', animation=True)
+        return {'FINISHED'}
+
+
 class XM_OT_copy_angle(bpy.types.Operator):
     """把当前角度的俯仰/远近/焦距复制给所有角度（水平微调不复制）"""
     bl_idname = "xm.copy_angle"
@@ -3630,6 +3653,11 @@ class XM_PT_output(XM_PT_base, bpy.types.Panel):
         row.prop(p, "tt_frames", text="转台帧数")
         row.operator("xm.turntable", text="设置转台", icon='FILE_REFRESH')
         lay.prop(p, "tt_video", icon='FILE_MOVIE')
+        row = lay.row()
+        row.scale_y = 1.6
+        row.operator("xm.render_turntable",
+                     text="渲染转台视频" if p.tt_video else "渲染转台序列",
+                     icon='RENDER_ANIMATION')
 
         box = lay.box()
         ev = is_eevee(context.scene)
@@ -3678,6 +3706,7 @@ classes = (
     XM_OT_set_angle,
     XM_OT_render_angles,
     XM_OT_turntable,
+    XM_OT_render_turntable,
     XM_OT_eevee,
     XM_OT_cycles,
     XM_OT_copy_angle,
