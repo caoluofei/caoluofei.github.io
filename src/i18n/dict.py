@@ -396,3 +396,10 @@ D.update({
  '新增「太阳强度」「天光强度」：天光调低，阴影更黑、对比更强':('「太陽の強さ」「空の光の強さ」を追加。空の光を下げると影が締まり、コントラストが上がります','New Sun Strength and Sky Light sliders: lower the sky light for deeper shadows and more contrast'),
  '对着太阳拍时，远景雾自动变暖变亮':('太陽に向かって撮ると、遠景のもやが自動で暖かく明るくなります','Shooting toward the sun now makes the distant haze warmer and brighter automatically'),
 })
+D.update({
+ 'EEVEE 一键':('EEVEE ワンクリック','EEVEE One-Click'),
+ '「输出」里新增「EEVEE 一键」：渲染引擎切到 EEVEE，光追反射、屏幕空间全局光、抖动软阴影、体积按 Cycles 的观感调好':('「出力」に「EEVEE ワンクリック」を追加。レンダーエンジンを EEVEE に切り替え、レイトレース反射・スクリーンスペース GI・ジッターのソフトシャドウ・ボリュームを Cycles の見た目に近づけて設定','New EEVEE One-Click in Output: switches the render engine to EEVEE with ray-traced reflections, screen-space GI, jittered soft shadows and volumes tuned to look like Cycles'),
+ '场景里的材质自动转换：Cycles 专用的凸起检测换成预先算好的网格属性，玻璃、透明、透光材质打开对应的 EEVEE 开关':('シーンのマテリアルを自動変換：Cycles 専用の凸部検出（Pointiness）を事前計算したメッシュ属性に置き換え、ガラス・透明・透過マテリアルは EEVEE 用の設定をオン','Scene materials are converted automatically: the Cycles-only Pointiness is replaced by a precomputed mesh attribute, and glass, transparent and translucent materials get the matching EEVEE switches'),
+ '三档质量：快速 / 干净 / 精细，随时点「切回 Cycles」恢复原样':('品質は 3 段階：高速／クリーン／高精細。「Cycles に戻す」でいつでも元どおり','Three quality levels: Fast / Clean / Fine, and Back to Cycles restores everything at any time'),
+ '转台可以直接输出 MP4 视频':('ターンテーブルを MP4 動画で直接書き出せます','Turntables can render straight to MP4 video'),
+})

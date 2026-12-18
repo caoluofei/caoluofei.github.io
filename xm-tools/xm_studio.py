@@ -13,7 +13,7 @@
 bl_info = {
     "name": "XM_Studio",
     "author": "XM",
-    "version": (2, 10, 4),
+    "version": (2, 11, 0),
     "blender": (4, 0, 0),
     "location": "3D 视图 > 侧栏 (N) > XM_Studio",
     "description": "导入雕刻模型，自动上材质（程序化/顶点色/SP 贴图）、三点光+轮廓光、相机取景，一键多角度渲染 / 转台",
@@ -652,7 +652,9 @@ def set_fast_preview(mat, on):
         if not cr.inputs['Value'].is_linked:
             nt.links.new(ao.outputs['AO'], cr.inputs['Value'])
         if not er.inputs['Value'].is_linked:
-            nt.links.new(geo.outputs['Pointiness'], er.inputs['Value'])
+            ev = N.get("XM_EV_Pointiness")
+            src = ev.outputs['Fac'] if ev is not None else geo.outputs['Pointiness']
+            nt.links.new(src, er.inputs['Value'])
 
 
 def apply_fast_preview_all(on):
@@ -667,6 +669,9 @@ def _xm_render_pre(*args):
         sc = bpy.context.scene
         if sc and sc.xm_props.fast_preview:
             apply_fast_preview_all(False)
+        # EEVEE 下新换的材质也要把 Pointiness 换掉（已经换过的什么都不做）
+        if sc and sc.xm_props.use_eevee and is_eevee(sc):
+            ensure_eevee_materials(sc)
     except Exception:
         pass
 
@@ -1272,6 +1277,14 @@ def setup_gpu():
 
 
 def apply_render_settings(scene, p):
+    if p.use_eevee:
+        apply_eevee_settings(scene, p)
+        set_output_png(scene)
+        try:
+            scene.render.image_settings.color_mode = 'RGBA' if p.transparent else 'RGB'
+        except Exception:
+            pass
+        return
     r = scene.render
     r.engine = 'CYCLES'
     apply_resolution(scene, p)
@@ -1285,11 +1298,410 @@ def apply_render_settings(scene, p):
     apply_color_view(scene, p)
     scene.view_settings.exposure = p.exposure
     force_follow_scene(scene)
+    set_output_png(scene)
     try:
-        r.image_settings.file_format = 'PNG'
         r.image_settings.color_mode = 'RGBA' if p.transparent else 'RGB'
     except Exception:
         pass
+
+
+# ---------------------------------------------------------------- EEVEE 一键
+# 针对 Blender 5.x 的 EEVEE（4.2 以后的新 EEVEE）。目标：转台视频出得快、画面干净，
+# 观感尽量贴近 Cycles。Cycles 专用、EEVEE 不支持的节点（Pointiness 凸起检测）
+# 会被换成一份预先算好的网格属性，切回 Cycles 时再换回去。
+
+EV_POINT_ATTR = "xm_pointiness"
+EV_POINT_NODE = "XM_EV_Pointiness"
+EEVEE_QUALITY = [
+    ('FAST', "快速", "32 采样，适合先出一版看动作和构图", 32),
+    ('CLEAN', "干净", "64 采样 + 软阴影抖动，转台视频推荐", 64),
+    ('FINE', "精细", "128 采样，暗部和软阴影最细腻，慢一倍", 128),
+]
+
+
+def eevee_engine_id():
+    """5.x 叫 BLENDER_EEVEE；4.2～4.4 叫 BLENDER_EEVEE_NEXT。"""
+    try:
+        ids = [e.identifier for e in
+               bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items]
+    except Exception:
+        ids = []
+    for k in ('BLENDER_EEVEE', 'BLENDER_EEVEE_NEXT'):
+        if k in ids:
+            return k
+    return 'BLENDER_EEVEE'
+
+
+def is_eevee(scene):
+    return scene.render.engine.startswith('BLENDER_EEVEE')
+
+
+def _try_set(obj, attr, val):
+    try:
+        setattr(obj, attr, val)
+        return True
+    except Exception:
+        return False
+
+
+def apply_eevee_settings(scene, p):
+    """渲染参数：光线追踪反射、屏幕空间全局光（相当于 AO + 一次反弹）、抖动软阴影、
+    体积、色彩管理。数值按'雕塑 + 影棚灯'调过，和 Cycles 出图摆在一起差别尽量小。"""
+    r = scene.render
+    r.engine = eevee_engine_id()
+    ev = scene.eevee
+    rig = get_rig()
+    radius = rig.get("xm_radius", 1.0) if rig else 1.0
+    d = rig.get("xm_d", radius * 4.0) if rig else 10.0
+    samples = next((s for k, _, _, s in EEVEE_QUALITY if k == p.ev_quality), 64)
+
+    for attr, val in (
+            # 采样：转台每帧独立，关掉视窗的时间重投影不影响最终渲染
+            ('taa_render_samples', samples),
+            ('taa_samples', 16),
+            # 反射 / 折射：屏幕空间光追，全分辨率，降噪全开
+            ('use_raytracing', True),
+            ('ray_tracing_method', 'SCREEN'),
+            # 全局光：屏幕空间 GI，接近 Cycles 的 AO + 漫反射反弹
+            ('use_fast_gi', True),
+            ('fast_gi_method', 'GLOBAL_ILLUMINATION'),
+            ('fast_gi_resolution', '1'),
+            ('fast_gi_quality', 0.6),
+            ('fast_gi_step_count', 12),
+            ('fast_gi_ray_count', 4),
+            ('fast_gi_distance', 0.0),
+            ('fast_gi_thickness_near', radius * 0.08),
+            ('fast_gi_bias', 0.03),
+            # 阴影：多条阴影光线 + 更细的阴影贴图，软阴影边缘更像 Cycles
+            ('use_shadows', True),
+            ('shadow_ray_count', 3),
+            ('shadow_step_count', 12),
+            ('shadow_resolution_scale', 1.0),
+            ('shadow_pool_size', '1024'),
+            ('use_shadow_jitter_viewport', False),
+            ('light_threshold', 0.001),
+            # 画面边缘：留一圈额外画面，屏幕空间效果在画框边上不会突然断掉
+            ('use_overscan', True),
+            ('overscan_size', 10.0),
+            # 亮点：间接光钳一下，防止金属/瓷器出现闪烁的白点
+            ('clamp_surface_direct', 0.0),
+            ('clamp_surface_indirect', 10.0),
+            # 体积：小格子、多采样、体积阴影，范围按模型大小定
+            ('volumetric_tile_size', '2'),
+            ('volumetric_samples', 128),
+            ('volumetric_ray_depth', 16),
+            ('use_volumetric_shadows', True),
+            ('volumetric_shadow_samples', 32),
+            ('volumetric_start', max(radius * 0.01, 0.001)),
+            ('volumetric_end', d * 4.0),
+            ('volumetric_light_clamp', 0.0),
+            # 景深：散景抖动，和 Cycles 的景深更接近
+            ('use_bokeh_jittered', True),
+            ('bokeh_overblur', 5.0),
+            # 间接光的探针分辨率（没有烘焙探针时也会用到世界探针）
+            # 屏幕空间 GI 看不到画面外的反弹光（背景布、地面），稍微补一点
+            ('indirect_light_intensity', 1.15),
+            ('gi_diffuse_bounces', 3),
+            ('gi_cubemap_resolution', '1024'),
+    ):
+        _try_set(ev, attr, val)
+
+    rt = getattr(ev, 'ray_tracing_options', None)
+    if rt is not None:
+        for attr, val in (('resolution_scale', '1'),
+                          ('trace_max_roughness', 0.6),
+                          ('screen_trace_quality', 0.6),
+                          ('screen_trace_thickness', radius * 0.05),
+                          ('use_denoise', True),
+                          ('denoise_spatial', True),
+                          ('denoise_temporal', True),
+                          ('denoise_bilateral', True)):
+            _try_set(rt, attr, val)
+
+    # 转台要干净：不开运动模糊（相机匀速转，模糊只会让细节糊掉）
+    _try_set(r, 'use_motion_blur', False)
+    _try_set(r, 'filter_size', 1.5)
+
+    # 世界：HDRI 里的太阳也投抖动软阴影
+    w = scene.world
+    if w is not None:
+        for attr, val in (('probe_resolution', '2048'),
+                          ('use_sun_shadow', True),
+                          ('use_sun_shadow_jitter', True),
+                          ('sun_shadow_maximum_resolution', radius * 0.002)):
+            _try_set(w, attr, val)
+
+    apply_eevee_lights(scene, radius)
+
+    # 色彩管理：和 Cycles 那边完全一样（AgX/Filmic、曝光、保存时跟随场景）
+    r.resolution_percentage = 100
+    r.film_transparent = p.transparent
+    apply_color_view(scene, p)
+    scene.view_settings.exposure = p.exposure
+    force_follow_scene(scene)
+
+
+def apply_eevee_lights(scene, radius):
+    """场景里的灯：开抖动软阴影，阴影贴图精度跟着模型大小走，雕刻细节里的小阴影不糊。"""
+    for ob in scene.objects:
+        if ob.type != 'LIGHT':
+            continue
+        L = ob.data
+        for attr, val in (('use_shadow', True),
+                          ('use_shadow_jitter', True),
+                          ('shadow_jitter_overblur', 10.0),
+                          ('shadow_filter_radius', 1.0),
+                          ('shadow_maximum_resolution', radius * 0.0015),
+                          ('use_soft_falloff', True)):
+            _try_set(L, attr, val)
+
+
+# ---- 材质：Cycles -> EEVEE
+
+def bake_pointiness(me):
+    """算一份和 Cycles Pointiness 一样含义的凸起值（0.5 = 平，>0.5 凸，<0.5 凹），
+    存成网格属性。用 numpy 算，几百万面的雕刻也只要几秒。"""
+    import numpy as np
+    nv = len(me.vertices)
+    ne = len(me.edges)
+    if nv == 0:
+        return
+    co = np.empty(nv * 3, dtype=np.float32)
+    me.vertices.foreach_get('co', co)
+    co = co.reshape(-1, 3)
+    nrm = np.empty(nv * 3, dtype=np.float32)
+    try:
+        me.vertex_normals.foreach_get('vector', nrm)
+    except Exception:
+        me.vertices.foreach_get('normal', nrm)
+    nrm = nrm.reshape(-1, 3)
+    raw = np.full(nv, 0.5, dtype=np.float32)
+    if ne:
+        ev = np.empty(ne * 2, dtype=np.int32)
+        me.edges.foreach_get('vertices', ev)
+        a, b = ev[0::2], ev[1::2]
+        dv = co[b] - co[a]
+        ln = np.linalg.norm(dv, axis=1)
+        ln[ln == 0] = 1.0
+        dv /= ln[:, None]
+        acc = np.zeros((nv, 3), dtype=np.float64)
+        for i in range(3):
+            acc[:, i] = (np.bincount(a, dv[:, i], nv) - np.bincount(b, dv[:, i], nv))
+        cnt = np.bincount(a, minlength=nv) + np.bincount(b, minlength=nv)
+        has = cnt > 0
+        acc[has] /= cnt[has, None]
+        dot = np.einsum('ij,ij->i', acc, nrm)
+        raw[has] = (np.arccos(np.clip(dot[has], -1.0, 1.0)) / math.pi).astype(np.float32)
+        # 和 Cycles 一样，再和相邻顶点平均一次，去掉单个顶点的噪声
+        s = raw + np.bincount(a, raw[b], nv) + np.bincount(b, raw[a], nv)
+        raw = (s / (cnt + 1)).astype(np.float32)
+    at = me.attributes.get(EV_POINT_ATTR)
+    if at is not None and (at.domain != 'POINT' or at.data_type != 'FLOAT'):
+        me.attributes.remove(at)
+        at = None
+    if at is None:
+        at = me.attributes.new(EV_POINT_ATTR, 'FLOAT', 'POINT')
+    at.data.foreach_set('value', raw)
+    me.update()
+
+
+def _users_of(mat):
+    return [o for o in bpy.data.objects if o.type == 'MESH'
+            and any(s.material == mat for s in o.material_slots)]
+
+
+def _pointiness_links(nt):
+    out = []
+    for lk in nt.links:
+        n = lk.from_node
+        if n.type == 'NEW_GEOMETRY' and lk.from_socket.identifier == 'Pointiness':
+            out.append(lk)
+    return out
+
+
+def _walk_trees(nt, seen=None):
+    """材质节点树 + 里面用到的节点组。"""
+    seen = seen if seen is not None else set()
+    if nt is None or nt in seen:
+        return
+    seen.add(nt)
+    yield nt
+    for n in nt.nodes:
+        if n.type == 'GROUP' and getattr(n, 'node_tree', None):
+            yield from _walk_trees(n.node_tree, seen)
+
+
+def convert_material_eevee(mat):
+    """返回改了几处。只改 EEVEE 才读的开关 + 把 Pointiness 换成属性，Cycles 下效果不变。"""
+    if mat is None or mat.node_tree is None:
+        return 0
+    changed = 0
+    has_trans = has_alpha = has_sss = False
+    for nt in _walk_trees(mat.node_tree):
+        # 1) Pointiness（EEVEE 不支持，恒等于 0.5）-> 烘焙好的网格属性
+        links = _pointiness_links(nt)
+        if links:
+            at = nt.nodes.get(EV_POINT_NODE)
+            if at is None:
+                at = nt.nodes.new('ShaderNodeAttribute')
+                at.name = at.label = EV_POINT_NODE
+                at.attribute_type = 'GEOMETRY'
+                at.attribute_name = EV_POINT_ATTR
+                g = links[0].from_node
+                at.location = (g.location.x, g.location.y - 260)
+            for lk in links:
+                to = lk.to_socket
+                nt.links.remove(lk)
+                nt.links.new(at.outputs['Fac'], to)
+                changed += 1
+        # 2) 看材质里有没有透射 / 透明 / 次表面，决定 EEVEE 的开关
+        for n in nt.nodes:
+            t = n.type
+            if t in ('BSDF_GLASS', 'BSDF_REFRACTION'):
+                has_trans = True
+            elif t == 'BSDF_TRANSPARENT':
+                has_alpha = True
+            elif t == 'SUBSURFACE_SCATTERING':
+                has_sss = True
+            elif t == 'BSDF_PRINCIPLED':
+                for nm, flag in (('Transmission Weight', 't'), ('Transmission', 't'),
+                                 ('Alpha', 'a'), ('Subsurface Weight', 's'), ('Subsurface', 's')):
+                    sk = n.inputs.get(nm)
+                    if sk is None:
+                        continue
+                    on = sk.is_linked or (
+                        sk.default_value < 0.999 if flag == 'a' else sk.default_value > 0.001)
+                    if not on:
+                        continue
+                    if flag == 't':
+                        has_trans = True
+                    elif flag == 'a':
+                        has_alpha = True
+                    else:
+                        has_sss = True
+
+    # 透明：抖动混合 + 透明阴影，镂空/贴图透明在转台里不会排序错乱
+    if has_alpha or has_trans:
+        _try_set(mat, 'surface_render_method', 'DITHERED')
+        _try_set(mat, 'use_transparent_shadow', True)
+        changed += 1
+    # 玻璃 / 透射：开光追折射，厚度按实心物体算
+    if has_trans:
+        _try_set(mat, 'use_raytrace_refraction', True)
+        _try_set(mat, 'thickness_mode', 'SPHERE')
+        changed += 1
+    # 次表面（红蜡 / 玉石 / 白瓷 / 皮肤）：用阴影图估算厚度，透光更接近 Cycles 的随机游走
+    if has_sss:
+        _try_set(mat, 'use_thickness_from_shadow', True)
+        changed += 1
+    _try_set(mat, 'use_backface_culling', False)
+    return changed
+
+
+def revert_material_eevee(mat):
+    """切回 Cycles：属性节点换回 Geometry > Pointiness。"""
+    if mat is None or mat.node_tree is None:
+        return
+    for nt in _walk_trees(mat.node_tree):
+        at = nt.nodes.get(EV_POINT_NODE)
+        if at is None:
+            continue
+        geo = next((n for n in nt.nodes if n.type == 'NEW_GEOMETRY'), None)
+        if geo is None:
+            geo = nt.nodes.new('ShaderNodeNewGeometry')
+            geo.location = (at.location.x, at.location.y + 260)
+        for lk in list(at.outputs['Fac'].links):
+            to = lk.to_socket
+            nt.links.remove(lk)
+            nt.links.new(geo.outputs['Pointiness'], to)
+        nt.nodes.remove(at)
+
+
+def _mat_uses_pointiness(mat):
+    if mat is None or mat.node_tree is None:
+        return False
+    for nt in _walk_trees(mat.node_tree):
+        if _pointiness_links(nt) or nt.nodes.get(EV_POINT_NODE):
+            return True
+    return False
+
+
+def convert_scene_materials_eevee(scene):
+    """场景里所有物体用到的材质都转一遍。返回 (材质数, 烘焙的网格数)。"""
+    mats = set()
+    for ob in scene.objects:
+        if ob.type in ('MESH', 'CURVE', 'SURFACE', 'META', 'FONT', 'CURVES', 'VOLUME'):
+            for s in ob.material_slots:
+                if s.material:
+                    mats.add(s.material)
+    # 快速预览会断开凸起检测，渲染前恢复完整效果再转换
+    apply_fast_preview_all(False)
+    baked = set()
+    for mat in mats:
+        if _mat_uses_pointiness(mat):
+            for ob in _users_of(mat):
+                me = ob.data
+                if me.name in baked or me.library is not None:
+                    continue
+                try:
+                    bake_pointiness(me)
+                    baked.add(me.name)
+                except Exception as e:
+                    print("XM_Studio: 凸起烘焙失败", ob.name, e)
+    n = 0
+    for mat in mats:
+        if mat.library is None and convert_material_eevee(mat):
+            n += 1
+    return len(mats), len(baked)
+
+
+def revert_scene_materials(scene):
+    for mat in bpy.data.materials:
+        if mat.library is None:
+            revert_material_eevee(mat)
+
+
+def ensure_eevee_materials(scene):
+    """渲染前检查：还有没换掉的 Pointiness 才动手，已经转换过就直接跳过。"""
+    todo = set()
+    for ob in scene.objects:
+        if ob.type != 'MESH':
+            continue
+        for sl in ob.material_slots:
+            m = sl.material
+            if m and m.node_tree and any(_pointiness_links(nt) for nt in _walk_trees(m.node_tree)):
+                todo.add(m)
+    for m in todo:
+        for ob in _users_of(m):
+            if ob.data.attributes.get(EV_POINT_ATTR) is None and ob.data.library is None:
+                try:
+                    bake_pointiness(ob.data)
+                except Exception:
+                    pass
+        convert_material_eevee(m)
+
+
+def set_output_png(scene):
+    im = scene.render.image_settings
+    _try_set(im, 'media_type', 'IMAGE')
+    _try_set(im, 'file_format', 'PNG')
+
+
+def set_output_video(scene):
+    """MP4（H.264，高画质）。5.x 先把输出类型切到视频；4.x 直接选 FFMPEG。"""
+    r = scene.render
+    im = r.image_settings
+    _try_set(im, 'media_type', 'VIDEO')
+    if not _try_set(im, 'file_format', 'FFMPEG'):
+        return False
+    _try_set(im, 'color_mode', 'RGB')
+    ff = r.ffmpeg
+    _try_set(ff, 'format', 'MPEG4')
+    _try_set(ff, 'codec', 'H264')
+    _try_set(ff, 'constant_rate_factor', 'HIGH')
+    _try_set(ff, 'ffmpeg_preset', 'GOOD')
+    _try_set(ff, 'audio_codec', 'NONE')
+    return True
 
 
 ASPECTS = [
@@ -2267,6 +2679,13 @@ def _upd_sampling(self, context):
     apply_sampling(context.scene, self)
 
 
+def _upd_ev_quality(self, context):
+    sc = context.scene
+    if self.use_eevee and is_eevee(sc):
+        n = next((v for k, _, _, v in EEVEE_QUALITY if k == self.ev_quality), 64)
+        _try_set(sc.eevee, 'taa_render_samples', n)
+
+
 def _upd_res(self, context):
     apply_resolution(context.scene, self)
     place_camera(context.scene)
@@ -2467,6 +2886,12 @@ class XM_Props(bpy.types.PropertyGroup):
     out_dir: StringProperty(name="输出文件夹", subtype='DIR_PATH', default="//xm_renders/")
     prefix: StringProperty(name="文件名前缀", default="sculpt")
     tt_frames: IntProperty(name="转台帧数", min=24, max=1440, default=120)
+    tt_video: BoolProperty(name="直接出 MP4", default=False,
+                           description="转台直接输出 H.264 视频，不用再自己拼序列帧（不支持透明背景）")
+    use_eevee: BoolProperty(name="用 EEVEE", default=False,
+                            description="点过「EEVEE 一键」后为开。重新打光时也会沿用 EEVEE")
+    ev_quality: EnumProperty(name="EEVEE 质量", default='CLEAN', update=_upd_ev_quality,
+                             items=[(k, n, d) for k, n, d, _ in EEVEE_QUALITY])
 
 
 # ---------------------------------------------------------------- 操作
@@ -2563,10 +2988,7 @@ class XM_OT_render_angles(bpy.types.Operator):
         folder = out_dir(p)
         old_path = scene.render.filepath
         old_angle = p.cur_angle
-        try:
-            scene.render.image_settings.file_format = 'PNG'
-        except Exception:
-            pass
+        set_output_png(scene)
         force_follow_scene(scene)
         keys = [k for k, _, _ in ANGLES if angle_settings(p, k).render]
         if not keys:
@@ -2609,11 +3031,59 @@ class XM_OT_turntable(bpy.types.Operator):
         scene.frame_end = n
         folder = out_dir(p)
         scene.render.filepath = os.path.join(folder, "%s_turntable_" % p.prefix)
+        if p.tt_video and set_output_video(scene):
+            what = "MP4 视频"
+        else:
+            set_output_png(scene)
+            what = "PNG 序列"
+        eng = "EEVEE" if is_eevee(scene) else "Cycles"
+        self.report({'INFO'}, "转台设置好了（%s）：按 Ctrl+F12 渲染动画，输出 %s" % (eng, what))
+        return {'FINISHED'}
+
+
+class XM_OT_eevee(bpy.types.Operator):
+    """渲染引擎切到 EEVEE，参数调到接近 Cycles；场景材质自动转换成 EEVEE 版本。适合快速出转台视频"""
+    bl_idname = "xm.eevee"
+    bl_label = "EEVEE 一键"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        scene = context.scene
+        p = scene.xm_props
+        p.use_eevee = True
+        apply_eevee_settings(scene, p)
+        set_output_png(scene)
         try:
-            scene.render.image_settings.file_format = 'PNG'
-        except Exception:
-            pass
-        self.report({'INFO'}, "转台设置好了：按 Ctrl+F12 渲染动画（输出 PNG 序列）")
+            nmat, nbake = convert_scene_materials_eevee(scene)
+        except Exception as e:
+            self.report({'WARNING'}, "EEVEE 已打开，但材质转换出错：%s" % e)
+            return {'FINISHED'}
+        if p.fast_preview:
+            apply_fast_preview_all(True)
+        for area in context.screen.areas if context.screen else []:
+            area.tag_redraw()
+        msg = "已切到 EEVEE：%d 个材质已检查" % nmat
+        if nbake:
+            msg += "，%d 个模型烘焙了凸起检测" % nbake
+        self.report({'INFO'}, msg)
+        return {'FINISHED'}
+
+
+class XM_OT_cycles(bpy.types.Operator):
+    """切回 Cycles，材质里换掉的凸起检测也换回原样"""
+    bl_idname = "xm.cycles"
+    bl_label = "切回 Cycles"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        scene = context.scene
+        p = scene.xm_props
+        p.use_eevee = False
+        revert_scene_materials(scene)
+        if p.fast_preview:
+            apply_fast_preview_all(True)
+        apply_render_settings(scene, p)
+        self.report({'INFO'}, "已切回 Cycles")
         return {'FINISHED'}
 
 
@@ -2758,8 +3228,9 @@ class XM_PT_main(XM_PT_base, bpy.types.Panel):
             cur = next((n for k, n, _ in ANGLES if k == p.cur_angle), "")
             a = angle_settings(p, p.cur_angle)
             r = context.scene.render
-            row.label(text="%s · %dmm · %d×%d" % (cur,
-                                                  round(a.lens), r.resolution_x, r.resolution_y),
+            eng = "EEVEE" if is_eevee(context.scene) else "Cycles"
+            row.label(text="%s · %dmm · %d×%d · %s" % (cur, round(a.lens),
+                                                       r.resolution_x, r.resolution_y, eng),
                       icon='CHECKMARK')
             row.operator("xm.clear", text="", icon='TRASH', emboss=False)
         try:
@@ -3158,6 +3629,19 @@ class XM_PT_output(XM_PT_base, bpy.types.Panel):
         row = lay.row(align=True)
         row.prop(p, "tt_frames", text="转台帧数")
         row.operator("xm.turntable", text="设置转台", icon='FILE_REFRESH')
+        lay.prop(p, "tt_video", icon='FILE_MOVIE')
+
+        box = lay.box()
+        ev = is_eevee(context.scene)
+        row = box.row(align=True)
+        row.scale_y = 1.4
+        row.operator("xm.eevee", text="EEVEE 一键" if not ev else "重新套用 EEVEE",
+                     icon='SHADING_RENDERED', depress=ev)
+        if ev:
+            row.operator("xm.cycles", text="", icon='LOOP_BACK')
+            box.row().prop(p, "ev_quality", expand=True)
+        else:
+            box.label(text="快速转台：EEVEE，效果接近 Cycles", icon='INFO')
 
 
 class XM_PT_quality(XM_PT_base, bpy.types.Panel):
@@ -3167,6 +3651,10 @@ class XM_PT_quality(XM_PT_base, bpy.types.Panel):
 
     def draw(self, context):
         p = context.scene.xm_props
+        if is_eevee(context.scene):
+            col = _split(self.layout.column())
+            col.prop(p, "ev_quality")
+            col.label(text="当前是 EEVEE，下面是 Cycles 的设置", icon='INFO')
         col = _split(self.layout.column())
         sub = col.column(align=True)
         sub.prop(p, "samples")
@@ -3190,6 +3678,8 @@ classes = (
     XM_OT_set_angle,
     XM_OT_render_angles,
     XM_OT_turntable,
+    XM_OT_eevee,
+    XM_OT_cycles,
     XM_OT_copy_angle,
     XM_OT_reset_mat,
     XM_OT_reload_tex,
